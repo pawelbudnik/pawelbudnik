@@ -65,6 +65,9 @@ const Navbar = (): JSX.Element => {
               <Link href='/#projects'>Projects</Link>
             </li>
             <li className='ml-10 text-sm uppercase hover:border-b'>
+              <Link href='/adventures'>Adventures</Link>
+            </li>
+            <li className='ml-10 text-sm uppercase hover:border-b'>
               <a href="/resume/Resume-Pawel-Budnik.pdf" download>
                 Resume
               </a>
@@ -131,6 +134,11 @@ const Navbar = (): JSX.Element => {
               <Link href='/#projects'>
                 <li onClick={() => setNav(false)} className='py-4 text-sm'>
                   Projects
+                </li>
+              </Link>
+              <Link href='/adventures'>
+                <li onClick={() => setNav(false)} className='py-4 text-sm'>
+                  Adventures
                 </li>
               </Link>
                 <li onClick={() => setNav(false)} className='py-4 text-sm'>
