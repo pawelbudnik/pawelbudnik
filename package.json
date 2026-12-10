@@ -32,5 +32,8 @@
     "eslint-config-next": "13.1.6",
     "postcss": "^8.4.21",
     "typescript": "^5.0.4"
+  },
+  "engines": {
+    "node": "22.x"
   }
 }
