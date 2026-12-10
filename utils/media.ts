@@ -1,6 +1,7 @@
 import exifr from 'exifr';
 import { getSupabase, MEDIA_BUCKET } from './supabase';
 import type { MediaType } from './adventures';
+import { readVideoMeta } from './videoMeta';
 
 export interface PreparedMedia {
   blob: Blob;
@@ -67,12 +68,13 @@ export const prepareMedia = async (file: File): Promise<PreparedMedia> => {
     if (file.size > MAX_VIDEO_BYTES) {
       throw new Error(`${file.name} is ${(file.size / 1048576).toFixed(0)} MB; the limit is 50 MB. Trim or compress it first.`);
     }
-    const { width, height } = await videoSize(file);
+    const [{ width, height }, meta] = await Promise.all([videoSize(file), readVideoMeta(file)]);
     const ext = (file.name.split('.').pop() || 'mp4').toLowerCase();
     return {
       blob: file, type: 'video', ext, width, height,
-      takenAt: file.lastModified ? new Date(file.lastModified).toISOString() : null,
-      lat: null, lng: null,
+      takenAt: meta.takenAt || (file.lastModified ? new Date(file.lastModified).toISOString() : null),
+      lat: meta.lat,
+      lng: meta.lng,
     };
   }
   if (!file.type.startsWith('image/') && !/\.(heic|heif)$/i.test(file.name)) {

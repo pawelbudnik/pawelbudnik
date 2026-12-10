@@ -17,7 +17,6 @@ const readCache = (): Record<string, string> => {
 
 const cacheKey = (lat: number, lng: number) => `${lat.toFixed(4)},${lng.toFixed(4)}`;
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
 const buildName = (data: any): string | null => {
   const a = data?.address || {};
   const primary = data?.name || a.tourism || a.amenity || a.leisure || a.natural || a.peak
@@ -26,7 +25,6 @@ const buildName = (data: any): string | null => {
   const parts = [primary, locality].filter((p, i, arr) => p && arr.indexOf(p) === i);
   return parts.length ? parts.join(', ') : data?.display_name || null;
 };
-/* eslint-enable @typescript-eslint/no-explicit-any */
 
 export const reverseGeocode = (lat: number, lng: number): Promise<string | null> => {
   const key = cacheKey(lat, lng);

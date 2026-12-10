@@ -177,6 +177,19 @@ const DayEditor = ({ date, onChanged }: Props): JSX.Element => {
             throw error;
           }
           nextPos[place.id] = (nextPos[place.id] ?? 0) + 1;
+          // Places made from photos/videos get their time range from the media's capture times
+          if (place.source === 'photo' && prepared.takenAt) {
+            const t = prepared.takenAt;
+            const ms = (iso: string) => new Date(iso).getTime();
+            const arrived = !place.arrived_at || ms(t) < ms(place.arrived_at) ? t : place.arrived_at;
+            const left = !place.left_at || ms(t) > ms(place.left_at) ? t : place.left_at;
+            if (arrived !== place.arrived_at || left !== place.left_at) {
+              await sb.from('places').update({ arrived_at: arrived, left_at: left }).eq('id', place.id);
+              place.arrived_at = arrived;
+              place.left_at = left;
+              createdPlace = true; // re-sort places by time at the end
+            }
+          }
         } catch (err) {
           const msg = (err as Error).message;
           failures.push(msg.startsWith(file.name) ? msg : `${file.name}: ${msg}`);
@@ -301,7 +314,8 @@ const DayEditor = ({ date, onChanged }: Props): JSX.Element => {
               <span className='text-[#0071C5] cursor-pointer hover:underline' onClick={() => !busy && dayUpload.current?.click()}>choose files</span>.
             </p>
             <p className='text-xs mt-1 text-gray-500'>
-              Photos are pinned by their GPS location (a new place is created if needed). Videos go to the place closest in time.
+              Photos and videos are pinned by the GPS location and time stored in them (a new place is created if needed).
+              Files without GPS go to the place closest in time.
             </p>
             <input ref={dayUpload} type='file' accept='image/*,video/*' multiple className='hidden'
               onChange={(e) => { if (e.target.files?.length) uploadFiles(Array.from(e.target.files), null); e.target.value = ''; }} />

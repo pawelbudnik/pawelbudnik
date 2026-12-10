@@ -46,7 +46,6 @@ const makeVisit = (
   };
 };
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
 const fromSegment = (seg: any): TimelineVisit | null => {
   const visit = seg?.visit;
   if (!visit) return null;
@@ -88,7 +87,6 @@ export const parseTimeline = (json: any): TimelineVisit[] => {
   }
   return raw.filter((v): v is TimelineVisit => v !== null);
 };
-/* eslint-enable @typescript-eslint/no-explicit-any */
 
 /** Local calendar date (YYYY-MM-DD) of an ISO timestamp, keeping its own UTC offset if it has one. */
 export const localDate = (iso: string): string => {

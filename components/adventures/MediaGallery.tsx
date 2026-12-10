@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AiOutlineClose, AiOutlineLeft, AiOutlineRight } from 'react-icons/ai';
 import { BsPlayFill } from 'react-icons/bs';
-import { Media, mediaUrl } from '../../utils/adventures';
+import { Media, formatTime, mediaUrl } from '../../utils/adventures';
 
 interface Props {
   media: Media[];
@@ -98,7 +98,13 @@ const MediaGallery = ({ media }: Props): JSX.Element | null => {
             ) : (
               <video key={current.id} src={mediaUrl(current.path)} controls autoPlay playsInline className='max-w-[92vw] max-h-[82vh]' />
             )}
-            {current.caption && <figcaption className='text-gray-200 text-sm mt-3 text-center'>{current.caption}</figcaption>}
+            {(current.caption || current.taken_at) && (
+              <figcaption className='text-gray-200 text-sm mt-3 text-center'>
+                {current.taken_at && <span className='text-gray-400'>{formatTime(current.taken_at)}</span>}
+                {current.taken_at && current.caption && ' · '}
+                {current.caption}
+              </figcaption>
+            )}
           </figure>
         </div>
       )}
