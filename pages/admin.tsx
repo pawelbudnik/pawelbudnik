@@ -148,7 +148,7 @@ const Admin = (): JSX.Element => {
           <title>Adventures admin</title>
           <meta name='robots' content='noindex, nofollow' />
         </Head>
-        <div className='max-w-[1400px] mx-auto px-4 pt-28 pb-16'>
+        <div className='max-w-[1400px] mx-auto px-4 pt-10 md:pt-14 pb-16'>
           {body}
         </div>
       </div>

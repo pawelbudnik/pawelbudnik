@@ -54,7 +54,7 @@ const Adventures = ({ entries, error }: Props): JSX.Element => {
           <link rel='icon' href='/favicon.ico' />
         </Head>
 
-        <div className='max-w-[960px] mx-auto px-4 pt-28 pb-16'>
+        <div className='max-w-[960px] mx-auto px-4 pt-10 md:pt-14 pb-16'>
           <p className='uppercase text-xl tracking-widest text-[#0071C5]'>Adventures</p>
           <h2 className='py-4 dark:text-gray-200'>Where I&#39;ve been lately</h2>
           {entries.length > 0 && (

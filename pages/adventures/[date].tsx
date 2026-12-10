@@ -32,7 +32,7 @@ const AdventureDay = ({ entry }: Props): JSX.Element => {
           <meta name='description' content={entry.story?.slice(0, 160) || `Adventures on ${formatDate(entry.date)}`} />
           <link rel='icon' href='/favicon.ico' />
         </Head>
-        <div className='max-w-[960px] mx-auto px-4 pt-28 pb-16'>
+        <div className='max-w-[960px] mx-auto px-4 pt-10 md:pt-14 pb-16'>
           <Link href='/adventures' className='text-sm text-[#0071C5] hover:underline'>&larr; All adventures</Link>
           <div className='mt-6'>
             <EntryCard entry={entry} />

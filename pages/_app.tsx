@@ -9,7 +9,8 @@ import '../styles/waves.css';
 function MyApp({ Component, pageProps }: AppProps ): JSX.Element {
   const [darkMode, setDarkMode] = useState(false);
   const { pathname } = useRouter();
-  const standaloneViewer = pathname === '/seetakeoffs' || pathname === '/pilotspy';
+  const standaloneViewer = pathname === '/seetakeoffs' || pathname === '/pilotspy'
+    || pathname.startsWith('/adventures') || pathname === '/admin';
 
   const toggleDarkMode = () => {
     setDarkMode((prevMode) => !prevMode);
