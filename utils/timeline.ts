@@ -83,7 +83,7 @@ export const parseTimeline = (json: any): TimelineVisit[] => {
   } else if (Array.isArray(json)) {
     raw = json.map((item: any) => (item?.placeVisit ? fromLegacy(item) : fromSegment(item)));
   } else {
-    throw new Error('Unrecognised file. Export it from Google Maps → Settings → Location → Timeline → Export.');
+    throw new Error('Not a Timeline export. On Android: Settings → Location → Location services → Timeline → Export Timeline data.');
   }
   return raw.filter((v): v is TimelineVisit => v !== null);
 };
