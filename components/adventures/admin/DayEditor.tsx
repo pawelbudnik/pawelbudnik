@@ -3,9 +3,9 @@ import Link from 'next/link';
 import {
   Entry, Media, Place, distanceM, fetchEntryByDate, formatDate,
 } from '../../../utils/adventures';
+import { insertPlace, sortPlacesByTime, uploadFilesToDate } from '../../../utils/dayUpload';
 import { getSupabase, MEDIA_BUCKET } from '../../../utils/supabase';
 import { reverseGeocode } from '../../../utils/geocode';
-import { prepareMedia, uploadToStorage, PreparedMedia } from '../../../utils/media';
 import { TimelineVisit } from '../../../utils/timeline';
 import DynamicMap, { MapPoint } from '../DynamicMap';
 import PlaceEditor from './PlaceEditor';
@@ -15,10 +15,6 @@ interface Props {
   date: string;
   onChanged: () => void; // tell the parent the list of days changed
 }
-
-const SAME_PLACE_METRES = 400;
-
-const timeOf = (p: Place) => (p.arrived_at ? new Date(p.arrived_at).getTime() : Number.POSITIVE_INFINITY);
 
 const DayEditor = ({ date, onChanged }: Props): JSX.Element => {
   const sb = getSupabase();
@@ -70,20 +66,6 @@ const DayEditor = ({ date, onChanged }: Props): JSX.Element => {
     return created;
   };
 
-  /** Re-number places by arrival time (places without a time keep their relative order at the end). */
-  const sortPlacesByTime = async (entryId: string) => {
-    const { data, error } = await sb.from('places').select('id, arrived_at, position').eq('entry_id', entryId);
-    if (error) throw error;
-    const sorted = [...(data as Place[])].sort((a, b) => (timeOf(a) - timeOf(b)) || (a.position - b.position));
-    await Promise.all(sorted.map((p, i) => (p.position === i ? null : sb.from('places').update({ position: i }).eq('id', p.id))));
-  };
-
-  const insertPlace = async (entryId: string, fields: Partial<Place>): Promise<Place> => {
-    const { data, error } = await sb.from('places').insert({ entry_id: entryId, position: 9999, ...fields }).select('*').single();
-    if (error) throw error;
-    return { ...(data as Place), media: [] };
-  };
-
   // ---- Entry fields --------------------------------------------------------
   const saveEntry = (fields: Partial<Pick<Entry, 'title' | 'story' | 'published'>>) =>
     run('Saving…', async () => {
@@ -116,86 +98,14 @@ const DayEditor = ({ date, onChanged }: Props): JSX.Element => {
     });
 
   // ---- Media --------------------------------------------------------------
-  /** Pick the place a file belongs to: GPS nearest → time window → closest in time → newly created from GPS. */
-  const resolvePlaceFor = async (e: Entry, places: Place[], m: PreparedMedia): Promise<Place> => {
-    if (m.lat !== null && m.lng !== null) {
-      const nearest = places
-        .map((p) => ({ p, d: distanceM(p.lat, p.lng, m.lat as number, m.lng as number) }))
-        .sort((a, b) => a.d - b.d)[0];
-      if (nearest && nearest.d <= SAME_PLACE_METRES) return nearest.p;
-      const name = (await reverseGeocode(m.lat, m.lng)) || 'Somewhere';
-      const created = await insertPlace(e.id, {
-        name, lat: m.lat, lng: m.lng, arrived_at: m.takenAt, left_at: m.takenAt, source: 'photo',
-      });
-      places.push(created);
-      return created;
-    }
-    if (places.length) {
-      if (m.takenAt) {
-        const t = new Date(m.takenAt).getTime();
-        const inside = places.find((p) => p.arrived_at && p.left_at
-          && new Date(p.arrived_at).getTime() <= t && t <= new Date(p.left_at).getTime());
-        if (inside) return inside;
-        const timed = places.filter((p) => p.arrived_at);
-        if (timed.length) {
-          return timed.sort((a, b) => Math.abs(timeOf(a) - t) - Math.abs(timeOf(b) - t))[0];
-        }
-      }
-      return places[places.length - 1];
-    }
-    throw new Error('has no GPS location and this day has no places yet. Share a Timeline location first, or add it to a place.');
-  };
-
   const uploadFiles = (files: File[], target: Place | null) =>
     run('Uploading…', async () => {
-      const e = await ensureEntry();
-      const places = [...(entry?.places || [])];
-      const failures: string[] = [];
-      const nextPos: Record<string, number> = {};
-      places.forEach((p) => { nextPos[p.id] = p.media.length; });
-      let createdPlace = false;
-      for (let i = 0; i < files.length; i += 1) {
-        const file = files[i];
-        setStatus(`Uploading ${i + 1} of ${files.length}…`);
-        try {
-          const prepared = await prepareMedia(file);
-          const before = places.length;
-          const place = target || (await resolvePlaceFor(e, places, prepared));
-          if (places.length > before) createdPlace = true;
-          const path = await uploadToStorage(prepared, date);
-          const { error } = await sb.from('media').insert({
-            place_id: place.id,
-            path,
-            type: prepared.type,
-            width: prepared.width,
-            height: prepared.height,
-            taken_at: prepared.takenAt,
-            position: nextPos[place.id] ?? 0,
-          });
-          if (error) {
-            await sb.storage.from(MEDIA_BUCKET).remove([path]);
-            throw error;
-          }
-          nextPos[place.id] = (nextPos[place.id] ?? 0) + 1;
-          // Places made from photos/videos get their time range from the media's capture times
-          if (place.source === 'photo' && prepared.takenAt) {
-            const t = prepared.takenAt;
-            const ms = (iso: string) => new Date(iso).getTime();
-            const arrived = !place.arrived_at || ms(t) < ms(place.arrived_at) ? t : place.arrived_at;
-            const left = !place.left_at || ms(t) > ms(place.left_at) ? t : place.left_at;
-            if (arrived !== place.arrived_at || left !== place.left_at) {
-              await sb.from('places').update({ arrived_at: arrived, left_at: left }).eq('id', place.id);
-              place.arrived_at = arrived;
-              place.left_at = left;
-              createdPlace = true; // re-sort places by time at the end
-            }
-          }
-        } catch (err) {
-          const msg = (err as Error).message;
-          failures.push(msg.startsWith(file.name) ? msg : `${file.name}: ${msg}`);
-        }
-      }
-      if (createdPlace) await sortPlacesByTime(e.id);
+      const failures = await uploadFilesToDate(
+        date,
+        files.map((file) => ({ file })),
+        target,
+        (done, total) => setStatus(done < total ? `Uploading ${done + 1} of ${total}…` : 'Finishing…'),
+      );
       if (failures.length) throw new Error(failures.join('\n'));
     });
 

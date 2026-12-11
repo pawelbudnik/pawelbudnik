@@ -4,6 +4,7 @@ import type { Session } from '@supabase/supabase-js';
 import { AiOutlineLeft, AiOutlineRight } from 'react-icons/ai';
 import DarkModeContext from '../hooks/DarkModeContext';
 import DayEditor from '../components/adventures/admin/DayEditor';
+import ShareInbox from '../components/adventures/admin/ShareInbox';
 import { getSupabase, isSupabaseConfigured } from '../utils/supabase';
 import { formatDate, todayISO } from '../utils/adventures';
 
@@ -55,6 +56,23 @@ const Admin = (): JSX.Element => {
   const [isAdmin, setIsAdmin] = useState<boolean | null>(null);
   const [date, setDate] = useState<string>(todayISO());
   const [days, setDays] = useState<DaySummary[]>([]);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [installPrompt, setInstallPrompt] = useState<any>(null);
+
+  // App install + Share menu support (service worker scoped to /admin/ only)
+  useEffect(() => {
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/admin/sw.js', { scope: '/admin/' }).catch(() => undefined);
+    }
+    const onPrompt = (e: Event) => { e.preventDefault(); setInstallPrompt(e); };
+    window.addEventListener('beforeinstallprompt', onPrompt);
+    return () => window.removeEventListener('beforeinstallprompt', onPrompt);
+  }, []);
+
+  const onSharedDone = useCallback((latestDate: string | null) => {
+    if (latestDate) setDate(latestDate);
+    setRefreshKey((k) => k + 1);
+  }, []);
 
   useEffect(() => {
     if (!configured) return undefined;
@@ -135,7 +153,19 @@ const Admin = (): JSX.Element => {
           </span>
         </aside>
         <main className='min-w-0'>
-          <DayEditor key={date} date={date} onChanged={loadDays} />
+          <ShareInbox onDone={(d) => { onSharedDone(d); loadDays(); }} />
+          {installPrompt && (
+            <div className='rounded-xl bg-[#0071C5]/10 p-3 mb-6 text-sm flex items-center justify-between gap-3 dark:text-gray-200'>
+              <span>Install Adventures on this phone to share photos, videos and Timeline files straight from the Share menu.</span>
+              <span
+                className='shrink-0 font-bold text-[#0071C5] cursor-pointer hover:underline'
+                onClick={async () => { installPrompt.prompt(); await installPrompt.userChoice; setInstallPrompt(null); }}
+              >
+                Install
+              </span>
+            </div>
+          )}
+          <DayEditor key={`${date}-${refreshKey}`} date={date} onChanged={loadDays} />
         </main>
       </div>
     );
@@ -147,6 +177,9 @@ const Admin = (): JSX.Element => {
         <Head>
           <title>Adventures admin</title>
           <meta name='robots' content='noindex, nofollow' />
+          <link rel='manifest' href='/admin/manifest.webmanifest' />
+          <meta name='theme-color' content='#0071C5' />
+          <link rel='apple-touch-icon' href='/admin/icon-192.png' />
         </Head>
         <div className='max-w-[1400px] mx-auto px-4 pt-10 md:pt-14 pb-16'>
           {body}
