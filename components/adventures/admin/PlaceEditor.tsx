@@ -43,7 +43,7 @@ const PlaceEditor = ({
             className='w-full font-bold text-lg bg-transparent dark:text-gray-200 border-b border-transparent focus:border-[#0071C5] outline-none py-1'
           />
           <p className='text-xs text-gray-500 dark:text-gray-400'>
-            {place.arrived_at && `${formatTime(place.arrived_at)}${place.left_at && place.left_at !== place.arrived_at ? ` – ${formatTime(place.left_at)}` : ''} · `}
+            {place.arrived_at && `${formatTime(place.arrived_at, place.lat, place.lng)}${place.left_at && place.left_at !== place.arrived_at ? ` – ${formatTime(place.left_at, place.lat, place.lng)}` : ''} · `}
             from {place.source === 'timeline' ? 'Timeline' : place.source === 'photo' ? 'photo GPS' : 'manual'}
             {' · '}{place.lat.toFixed(4)}, {place.lng.toFixed(4)}
           </p>

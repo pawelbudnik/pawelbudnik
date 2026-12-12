@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { formatDate, todayISO } from '../../../utils/adventures';
-import { uploadFilesToDate, UploadItem } from '../../../utils/dayUpload';
+import { dateInZone, formatDate, timeZoneAt, todayISO } from '../../../utils/adventures';
+import { uploadFilesToDate, UploadItem, UploadProgress } from '../../../utils/dayUpload';
 import { prepareMedia } from '../../../utils/media';
 import { isTimelineFile, readInbox, removeFromInbox } from '../../../utils/shareInbox';
-import { loadStoredVisits, localDate, mergeVisits, parseTimeline, storeVisits } from '../../../utils/timeline';
+import { loadStoredVisits, mergeVisits, parseTimeline, storeVisits } from '../../../utils/timeline';
+import UploadStatusBar from './UploadStatusBar';
 
 interface Props {
   /** Called when processing is finished, with the newest day that received photos/videos (if any). */
@@ -17,6 +18,7 @@ const ShareInbox = ({ onDone }: Props): JSX.Element | null => {
   const [status, setStatus] = useState<string | null>(null);
   const [report, setReport] = useState<string[]>([]);
   const [errors, setErrors] = useState<string[]>([]);
+  const [progress, setProgress] = useState<UploadProgress | null>(null);
   const started = useRef(false);
 
   useEffect(() => {
@@ -59,7 +61,9 @@ const ShareInbox = ({ onDone }: Props): JSX.Element | null => {
         setStatus(`Reading ${i + 1} of ${mediaItems.length}…`);
         try {
           const prepared = await prepareMedia(file);
-          const date = prepared.takenAt ? localDate(prepared.takenAt) : todayISO();
+          // The day it was taken, in the time zone where it was taken
+          const tz = prepared.lat !== null && prepared.lng !== null ? timeZoneAt(prepared.lat, prepared.lng) : undefined;
+          const date = prepared.takenAt ? dateInZone(prepared.takenAt, tz) : todayISO();
           if (!byDate.has(date)) byDate.set(date, []);
           byDate.get(date)?.push({ file, prepared, key });
         } catch (e) {
@@ -72,8 +76,15 @@ const ShareInbox = ({ onDone }: Props): JSX.Element | null => {
       let uploaded = 0;
       for (const date of dates) {
         const group = byDate.get(date) || [];
-        const failures = await uploadFilesToDate(date, group, null, (n) =>
-          setStatus(`Uploading ${uploaded + Math.min(n + 1, group.length)} of ${mediaItems.length}…`));
+        setStatus(`Uploading to ${formatDate(date)}…`);
+        const offset = uploaded;
+        const failures = await uploadFilesToDate(date, group, null, (p) => setProgress(p.phase === 'done' ? null : {
+          ...p,
+          index: offset + Math.min(p.index, group.length - 1),
+          total: mediaItems.length,
+          overall: (offset + p.overall * group.length) / mediaItems.length,
+        }));
+        setProgress(null);
         uploaded += group.length;
         failed.push(...failures);
         const ok = group.length - failures.length;
@@ -93,9 +104,11 @@ const ShareInbox = ({ onDone }: Props): JSX.Element | null => {
   }, [onDone]);
 
   if (!status && !report.length && !errors.length) return null;
+  const bar = <UploadStatusBar progress={progress} />;
 
   return (
     <div className='rounded-xl bg-white dark:bg-gray-800 shadow-lg shadow-gray-300 dark:shadow-none p-4 mb-6 text-sm'>
+      {bar}
       <div className='flex justify-between items-start gap-4'>
         <div>
           <p className='font-bold dark:text-gray-200'>Shared to Adventures</p>

@@ -90,16 +90,48 @@ export const prepareMedia = async (file: File): Promise<PreparedMedia> => {
   return { ...resized, type: 'image', ext: 'jpg', ...exif };
 };
 
-export const uploadToStorage = async (prepared: PreparedMedia, date: string): Promise<string> => {
+/** PUT a blob into storage with upload progress (supabase-js has no progress callback). */
+const xhrUpload = (url: string, blob: Blob, headers: Record<string, string>, onProgress?: (loaded: number, total: number) => void) =>
+  new Promise<void>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', url);
+    Object.entries(headers).forEach(([k, v]) => xhr.setRequestHeader(k, v));
+    xhr.upload.onprogress = (e) => onProgress?.(e.loaded, e.lengthComputable ? e.total : blob.size);
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) { resolve(); return; }
+      let msg = `upload failed (HTTP ${xhr.status})`;
+      try { msg = JSON.parse(xhr.responseText).message || msg; } catch { /* keep default */ }
+      reject(new Error(msg));
+    };
+    xhr.onerror = () => reject(new Error('upload failed: network error. Check your connection and try again.'));
+    xhr.send(blob);
+  });
+
+export const uploadToStorage = async (
+  prepared: PreparedMedia,
+  date: string,
+  onProgress?: (loaded: number, total: number) => void,
+): Promise<string> => {
   const id = typeof crypto !== 'undefined' && 'randomUUID' in crypto
     ? crypto.randomUUID()
     : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
   const path = `${date}/${id}.${prepared.ext}`;
-  const { error } = await getSupabase().storage.from(MEDIA_BUCKET).upload(path, prepared.blob, {
-    cacheControl: '31536000',
-    contentType: prepared.blob.type || (prepared.type === 'video' ? 'video/mp4' : 'image/jpeg'),
-    upsert: false,
-  });
-  if (error) throw error;
+  const contentType = prepared.blob.type || (prepared.type === 'video' ? 'video/mp4' : 'image/jpeg');
+  const sb = getSupabase();
+  const { data } = await sb.auth.getSession();
+  const token = data.session?.access_token;
+  if (!token) throw new Error('you are signed out. Sign in again and retry.');
+  await xhrUpload(
+    `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/${MEDIA_BUCKET}/${path}`,
+    prepared.blob,
+    {
+      Authorization: `Bearer ${token}`,
+      apikey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY as string,
+      'Content-Type': contentType,
+      'cache-control': 'max-age=31536000',
+      'x-upsert': 'false',
+    },
+    onProgress,
+  );
   return path;
 };

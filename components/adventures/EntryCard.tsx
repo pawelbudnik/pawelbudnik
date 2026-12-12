@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { HiOutlineLocationMarker } from 'react-icons/hi';
-import { Entry, formatDate, formatTime } from '../../utils/adventures';
+import { Entry, formatDate, formatTime, mapsUrl } from '../../utils/adventures';
 import DynamicMap from './DynamicMap';
 import MediaGallery from './MediaGallery';
 
@@ -33,22 +33,32 @@ const EntryCard = ({ entry }: Props): JSX.Element => {
       <div className='flex flex-col gap-8 mt-6'>
         {entry.places.map((place) => (
           <section key={place.id}>
-            <div className='flex items-baseline gap-2 flex-wrap'>
-              <HiOutlineLocationMarker className='text-[#0071C5] self-center shrink-0' />
-              <h3 className='text-lg dark:text-gray-200'>{place.name}</h3>
-              {place.arrived_at && (
-                <span className='text-sm text-gray-500 dark:text-gray-400'>
-                  {formatTime(place.arrived_at)}
-                  {place.left_at && place.left_at !== place.arrived_at ? ` – ${formatTime(place.left_at)}` : ''}
-                </span>
+            {/* Tapping the name or the description opens the place in Google Maps */}
+            <a
+              href={mapsUrl(place.lat, place.lng, place.google_place_id)}
+              target='_blank'
+              rel='noreferrer'
+              title='Open in Google Maps'
+              className='group block'
+            >
+              <div className='flex items-baseline gap-2 flex-wrap'>
+                <HiOutlineLocationMarker className='text-[#0071C5] self-center shrink-0' />
+                <h3 className='text-lg dark:text-gray-200 group-hover:text-[#0071C5] group-hover:underline'>{place.name}</h3>
+                {place.arrived_at && (
+                  <span className='text-sm text-gray-500 dark:text-gray-400'>
+                    {formatTime(place.arrived_at, place.lat, place.lng)}
+                    {place.left_at && place.left_at !== place.arrived_at ? ` – ${formatTime(place.left_at, place.lat, place.lng)}` : ''}
+                  </span>
+                )}
+                <span className='text-xs text-[#0071C5] opacity-70 group-hover:opacity-100'>Map ↗</span>
+              </div>
+              {place.story && (
+                <p className='pt-2 pb-3 whitespace-pre-line text-gray-700 dark:text-gray-300 leading-relaxed'>{place.story}</p>
               )}
-            </div>
-            {place.story && (
-              <p className='pt-2 pb-3 whitespace-pre-line text-gray-700 dark:text-gray-300 leading-relaxed'>{place.story}</p>
-            )}
+            </a>
             {place.media.length > 0 && (
               <div className='pt-2'>
-                <MediaGallery media={place.media} />
+                <MediaGallery media={place.media} lat={place.lat} lng={place.lng} />
               </div>
             )}
           </section>

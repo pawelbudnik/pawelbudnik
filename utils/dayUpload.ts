@@ -38,33 +38,62 @@ export const insertPlace = async (entryId: string, fields: Partial<Place>): Prom
   return { ...(data as Place), media: [] };
 };
 
-/** Pick the place a file belongs to: GPS nearest → time window → closest in time → newly created from GPS. */
-const resolvePlaceFor = async (entry: Entry, places: Place[], m: PreparedMedia): Promise<Place> => {
+export const SAME_PLACE_LIMIT_METRES = SAME_PLACE_METRES;
+
+/** Where a file would go, without changing anything (used to preview uploads). */
+export type Suggestion =
+  | { kind: 'near'; place: Place; distance: number }   // GPS within ~400 m of a place
+  | { kind: 'new'; lat: number; lng: number }          // GPS, but nothing near: a new place
+  | { kind: 'time'; place: Place }                      // no GPS: the place matching its time
+  | { kind: 'none' };                                   // no GPS and no places yet
+
+export const suggestPlace = (places: Place[], m: Pick<PreparedMedia, 'lat' | 'lng' | 'takenAt'>): Suggestion => {
   if (m.lat !== null && m.lng !== null) {
     const nearest = places
       .map((p) => ({ p, d: distanceM(p.lat, p.lng, m.lat as number, m.lng as number) }))
       .sort((a, b) => a.d - b.d)[0];
-    if (nearest && nearest.d <= SAME_PLACE_METRES) return nearest.p;
-    const name = (await reverseGeocode(m.lat, m.lng)) || 'Somewhere';
-    const created = await insertPlace(entry.id, {
-      name, lat: m.lat, lng: m.lng, arrived_at: m.takenAt, left_at: m.takenAt, source: 'photo',
-    });
-    places.push(created);
-    return created;
+    if (nearest && nearest.d <= SAME_PLACE_METRES) return { kind: 'near', place: nearest.p, distance: nearest.d };
+    return { kind: 'new', lat: m.lat, lng: m.lng };
   }
   if (places.length) {
     if (m.takenAt) {
       const t = new Date(m.takenAt).getTime();
       const inside = places.find((p) => p.arrived_at && p.left_at
         && new Date(p.arrived_at).getTime() <= t && t <= new Date(p.left_at).getTime());
-      if (inside) return inside;
+      if (inside) return { kind: 'time', place: inside };
       const timed = places.filter((p) => p.arrived_at);
-      if (timed.length) return [...timed].sort((a, b) => Math.abs(timeOf(a) - t) - Math.abs(timeOf(b) - t))[0];
+      if (timed.length) {
+        return { kind: 'time', place: [...timed].sort((a, b) => Math.abs(timeOf(a) - t) - Math.abs(timeOf(b) - t))[0] };
+      }
     }
-    return places[places.length - 1];
+    return { kind: 'time', place: places[places.length - 1] };
+  }
+  return { kind: 'none' };
+};
+
+/** Pick the place a file belongs to: GPS nearest → time window → closest in time → newly created from GPS. */
+const resolvePlaceFor = async (entry: Entry, places: Place[], m: PreparedMedia): Promise<Place> => {
+  const s = suggestPlace(places, m);
+  if (s.kind === 'near' || s.kind === 'time') return s.place;
+  if (s.kind === 'new') {
+    const name = (await reverseGeocode(s.lat, s.lng)) || 'Somewhere';
+    const created = await insertPlace(entry.id, {
+      name, lat: s.lat, lng: s.lng, arrived_at: m.takenAt, left_at: m.takenAt, source: 'photo',
+    });
+    places.push(created);
+    return created;
   }
   throw new Error('has no GPS location and this day has no places yet. Share a Timeline location first, or add it to a place.');
 };
+
+export interface UploadProgress {
+  index: number;        // 0-based index of the current file
+  total: number;        // number of files
+  fileName: string;
+  phase: 'reading' | 'uploading' | 'saving' | 'done';
+  fraction: number;     // 0..1 progress of the current file
+  overall: number;      // 0..1 progress of the whole batch
+}
 
 export interface UploadItem {
   file: File;
@@ -79,7 +108,7 @@ export const uploadFilesToDate = async (
   date: string,
   items: UploadItem[],
   target: Place | null = null,
-  onProgress?: (done: number, total: number) => void,
+  onProgress?: (p: UploadProgress) => void,
 ): Promise<string[]> => {
   const sb = getSupabase();
   const entry = await ensureEntry(date);
@@ -91,13 +120,20 @@ export const uploadFilesToDate = async (
 
   for (let i = 0; i < items.length; i += 1) {
     const { file } = items[i];
-    onProgress?.(i, items.length);
+    const report = (phase: UploadProgress['phase'], fraction: number) => onProgress?.({
+      index: i, total: items.length, fileName: file.name, phase, fraction,
+      // reading ≈ 10%, uploading ≈ 85%, saving ≈ 5% of each file
+      overall: (i + (phase === 'reading' ? 0.1 * fraction : phase === 'uploading' ? 0.1 + 0.85 * fraction : 0.95 + 0.05 * fraction)) / items.length,
+    });
+    report('reading', 0);
     try {
       const prepared = items[i].prepared || (await prepareMedia(file));
+      report('uploading', 0);
       const before = places.length;
       const place = target || (await resolvePlaceFor(entry, places, prepared));
       if (places.length > before) resort = true;
-      const path = await uploadToStorage(prepared, date);
+      const path = await uploadToStorage(prepared, date, (loaded, total) => report('uploading', total ? loaded / total : 0));
+      report('saving', 0);
       const { error } = await sb.from('media').insert({
         place_id: place.id,
         path,
@@ -130,7 +166,7 @@ export const uploadFilesToDate = async (
       failures.push(msg.startsWith(file.name) ? msg : `${file.name}: ${msg}`);
     }
   }
-  onProgress?.(items.length, items.length);
+  onProgress?.({ index: items.length, total: items.length, fileName: '', phase: 'done', fraction: 1, overall: 1 });
   if (resort) await sortPlacesByTime(entry.id);
   return failures;
 };

@@ -3,7 +3,11 @@ import Link from 'next/link';
 import {
   Entry, Media, Place, distanceM, fetchEntryByDate, formatDate,
 } from '../../../utils/adventures';
-import { insertPlace, sortPlacesByTime, uploadFilesToDate } from '../../../utils/dayUpload';
+import {
+  UploadItem, UploadProgress, insertPlace, sortPlacesByTime, uploadFilesToDate,
+} from '../../../utils/dayUpload';
+import MediaReview from './MediaReview';
+import UploadStatusBar from './UploadStatusBar';
 import { getSupabase, MEDIA_BUCKET } from '../../../utils/supabase';
 import { reverseGeocode } from '../../../utils/geocode';
 import { TimelineVisit } from '../../../utils/timeline';
@@ -24,6 +28,9 @@ const DayEditor = ({ date, onChanged }: Props): JSX.Element => {
   const [status, setStatus] = useState<string | null>(null);
   const [errors, setErrors] = useState<string[]>([]);
   const [dayVisits, setDayVisits] = useState<TimelineVisit[]>([]);
+  const [review, setReview] = useState<{ files: File[]; target: Place | null; places: Place[] } | null>(null);
+  const [progress, setProgress] = useState<UploadProgress | null>(null);
+  const [photoPrompt, setPhotoPrompt] = useState(false);
   const dayUpload = useRef<HTMLInputElement>(null);
 
   const reload = useCallback(async () => {
@@ -95,19 +102,26 @@ const DayEditor = ({ date, onChanged }: Props): JSX.Element => {
         });
       }
       await sortPlacesByTime(e.id);
+      setPhotoPrompt(true); // suggest adding photos from the places just shared
     });
 
   // ---- Media --------------------------------------------------------------
-  const uploadFiles = (files: File[], target: Place | null) =>
+  /** Picking files first opens the review screen, which suggests where each one goes. */
+  const uploadFiles = (files: File[], target: Place | null) => {
+    if (!files.length) return;
+    setPhotoPrompt(false);
+    setReview({ files, target, places: entry?.places || [] });
+  };
+
+  const confirmUpload = (items: UploadItem[]) => {
+    const target = review?.target || null;
+    setReview(null);
     run('Uploading…', async () => {
-      const failures = await uploadFilesToDate(
-        date,
-        files.map((file) => ({ file })),
-        target,
-        (done, total) => setStatus(done < total ? `Uploading ${done + 1} of ${total}…` : 'Finishing…'),
-      );
+      const failures = await uploadFilesToDate(date, items, target, (p) => setProgress(p.phase === 'done' ? null : p));
+      setProgress(null);
       if (failures.length) throw new Error(failures.join('\n'));
     });
+  };
 
   const updateMedia = (m: Media, fields: Partial<Pick<Media, 'caption'>>) =>
     run('Saving…', async () => {
@@ -159,6 +173,17 @@ const DayEditor = ({ date, onChanged }: Props): JSX.Element => {
 
   return (
     <div className='flex flex-col gap-6'>
+      {review && (
+        <MediaReview
+          files={review.files}
+          date={date}
+          places={review.places}
+          target={review.target}
+          onCancel={() => setReview(null)}
+          onConfirm={confirmUpload}
+        />
+      )}
+      <UploadStatusBar progress={progress} />
       <div className='flex items-center justify-between gap-4 flex-wrap'>
         <div>
           <h2 className='text-2xl sm:text-3xl dark:text-gray-200'>{formatDate(date)}</h2>
@@ -215,6 +240,15 @@ const DayEditor = ({ date, onChanged }: Props): JSX.Element => {
             )}
           </div>
 
+          {photoPrompt && !busy && (
+            <div className='rounded-xl bg-[#0071C5]/10 p-4 text-sm dark:text-gray-200 flex items-center justify-between gap-3'>
+              <span>Locations shared ✓ Now pick your photos and videos from this day, and they&#39;ll be matched to these places by their location.</span>
+              <span className='shrink-0 font-bold text-[#0071C5] cursor-pointer hover:underline' onClick={() => dayUpload.current?.click()}>
+                Add photos
+              </span>
+            </div>
+          )}
+
           <div
             className='rounded-xl border-2 border-dashed border-gray-300 dark:border-gray-600 p-4 text-center text-sm text-gray-600 dark:text-gray-400'
             onDragOver={(e) => e.preventDefault()}
@@ -224,7 +258,7 @@ const DayEditor = ({ date, onChanged }: Props): JSX.Element => {
               <span className='text-[#0071C5] cursor-pointer hover:underline' onClick={() => !busy && dayUpload.current?.click()}>choose files</span>.
             </p>
             <p className='text-xs mt-1 text-gray-500'>
-              Photos and videos are pinned by the GPS location and time stored in them (a new place is created if needed).
+              Pick a whole batch: you will see where each file goes before anything uploads (matched by its GPS location and time; a new place is created if needed).
               Files without GPS go to the place closest in time.
             </p>
             <input ref={dayUpload} type='file' accept='image/*,video/*' multiple className='hidden'

@@ -1,3 +1,4 @@
+import tzlookup from '@photostructure/tz-lookup';
 import { getSupabase, MEDIA_BUCKET } from './supabase';
 
 export type MediaType = 'image' | 'video';
@@ -78,8 +79,36 @@ export const formatDate = (date: string): string =>
     weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
   });
 
-export const formatTime = (iso: string | null): string =>
-  iso ? new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) : '';
+/** IANA time zone at a coordinate, e.g. Pacific/Auckland. */
+export const timeZoneAt = (lat: number, lng: number): string | undefined => {
+  try {
+    return tzlookup(lat, lng);
+  } catch {
+    return undefined;
+  }
+};
+
+/**
+ * Time of day in the local time of where it happened (pass the place's coordinates).
+ * Without coordinates it falls back to New Zealand time.
+ */
+export const formatTime = (iso: string | null, lat?: number | null, lng?: number | null): string => {
+  if (!iso) return '';
+  const timeZone = (typeof lat === 'number' && typeof lng === 'number' && timeZoneAt(lat, lng)) || 'Pacific/Auckland';
+  return new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone });
+};
+
+/** Calendar date (YYYY-MM-DD) of a moment in a given time zone. */
+export const dateInZone = (iso: string, timeZone?: string): string => {
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' })
+    .formatToParts(new Date(iso));
+  const get = (t: string) => parts.find((p) => p.type === t)?.value;
+  return `${get('year')}-${get('month')}-${get('day')}`;
+};
+
+/** Google Maps link for a place (uses Google's place id when known, so the real place page opens). */
+export const mapsUrl = (lat: number, lng: number, placeId?: string | null): string =>
+  `https://www.google.com/maps/search/?api=1&query=${lat},${lng}${placeId ? `&query_place_id=${encodeURIComponent(placeId)}` : ''}`;
 
 export const todayISO = (): string => {
   const d = new Date();

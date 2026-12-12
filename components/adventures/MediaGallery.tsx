@@ -5,10 +5,12 @@ import { BsPlayFill } from 'react-icons/bs';
 import { Media, formatTime, mediaUrl } from '../../utils/adventures';
 
 interface Props {
+  lat?: number;
+  lng?: number;
   media: Media[];
 }
 
-const MediaGallery = ({ media }: Props): JSX.Element | null => {
+const MediaGallery = ({ media, lat, lng }: Props): JSX.Element | null => {
   const [open, setOpen] = useState<number | null>(null);
 
   const close = useCallback(() => setOpen(null), []);
@@ -100,7 +102,7 @@ const MediaGallery = ({ media }: Props): JSX.Element | null => {
             )}
             {(current.caption || current.taken_at) && (
               <figcaption className='text-gray-200 text-sm mt-3 text-center'>
-                {current.taken_at && <span className='text-gray-400'>{formatTime(current.taken_at)}</span>}
+                {current.taken_at && <span className='text-gray-400'>{formatTime(current.taken_at, lat, lng)}</span>}
                 {current.taken_at && current.caption && ' · '}
                 {current.caption}
               </figcaption>

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Place, distanceM, formatTime } from '../../../utils/adventures';
+import { Place, distanceM, formatTime, mapsUrl } from '../../../utils/adventures';
 import { reverseGeocode } from '../../../utils/geocode';
 import {
   TimelineVisit, isPrivateType, loadStoredVisits, mergeVisits, parseTimeline, storeVisits, visitsOnDate,
@@ -215,10 +215,20 @@ const TimelinePanel = ({ date, places, busy, onShare, onVisitsForDate }: Props):
                             {name === undefined ? 'Looking up…' : name || `${v.lat.toFixed(4)}, ${v.lng.toFixed(4)}`}
                           </span>
                           <span className='block text-xs text-gray-500 dark:text-gray-400'>
-                            {formatTime(v.startTime)} – {formatTime(v.endTime)}
+                            {formatTime(v.startTime, v.lat, v.lng)} – {formatTime(v.endTime, v.lat, v.lng)}
                             {v.semanticType && v.semanticType !== 'UNKNOWN' && ` · ${v.semanticType.replace(/_/g, ' ').toLowerCase()}`}
                             {isPrivateType(v.semanticType) && ' · private, not preselected'}
                             {shared && ' · already shared'}
+                            {' · '}
+                            <a
+                              href={mapsUrl(v.lat, v.lng, v.placeId)}
+                              target='_blank'
+                              rel='noreferrer'
+                              onClick={(e) => e.stopPropagation()}
+                              className='text-[#0071C5] hover:underline'
+                            >
+                              Google Maps ↗
+                            </a>
                           </span>
                         </span>
                       </label>
