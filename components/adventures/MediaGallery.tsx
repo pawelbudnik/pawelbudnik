@@ -2,15 +2,18 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AiOutlineClose, AiOutlineLeft, AiOutlineRight } from 'react-icons/ai';
 import { BsPlayFill } from 'react-icons/bs';
-import { Media, formatTime, mediaUrl } from '../../utils/adventures';
+import { Comment, Media, formatTime, mediaUrl } from '../../utils/adventures';
+import Comments from './Comments';
 
 interface Props {
   lat?: number;
   lng?: number;
   media: Media[];
+  placeId?: string;
+  comments?: Comment[]; // all comments of the place; the ones with media_id belong to a photo/video
 }
 
-const MediaGallery = ({ media, lat, lng }: Props): JSX.Element | null => {
+const MediaGallery = ({ media, lat, lng, placeId, comments = [] }: Props): JSX.Element | null => {
   const [open, setOpen] = useState<number | null>(null);
 
   const close = useCallback(() => setOpen(null), []);
@@ -22,6 +25,7 @@ const MediaGallery = ({ media, lat, lng }: Props): JSX.Element | null => {
   useEffect(() => {
     if (open === null) return undefined;
     const onKey = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement)?.closest?.('input, textarea')) return;
       if (e.key === 'Escape') close();
       if (e.key === 'ArrowRight') step(1);
       if (e.key === 'ArrowLeft') step(-1);
@@ -63,12 +67,17 @@ const MediaGallery = ({ media, lat, lng }: Props): JSX.Element | null => {
                 </div>
               </>
             )}
+            {comments.some((c) => c.media_id === m.id) && (
+              <span className='absolute bottom-1.5 right-1.5 text-xs bg-black/60 text-white rounded-full px-2 py-0.5'>
+                💬 {comments.filter((c) => c.media_id === m.id).length}
+              </span>
+            )}
           </div>
         ))}
       </div>
 
       {current && (
-        <div className='fixed inset-0 z-[200] bg-black/90 flex items-center justify-center' onClick={close}>
+        <div className='fixed inset-0 z-[200] bg-black/90 flex justify-center overflow-y-auto' onClick={close}>
           <button
             aria-label='Close'
             className='absolute top-4 right-4 p-3 rounded-full shadow-none bg-white/10 hover:bg-white/20 bg-none'
@@ -94,11 +103,11 @@ const MediaGallery = ({ media, lat, lng }: Props): JSX.Element | null => {
               </button>
             </>
           )}
-          <figure className='max-w-[92vw] max-h-[88vh] flex flex-col items-center' onClick={(e) => e.stopPropagation()}>
+          <figure className='max-w-[92vw] my-auto py-16 flex flex-col items-center' onClick={(e) => e.stopPropagation()}>
             {current.type === 'image' ? (
-              <img src={mediaUrl(current.path)} alt={current.caption || ''} className='max-w-[92vw] max-h-[82vh] object-contain' />
+              <img src={mediaUrl(current.path)} alt={current.caption || ''} className='max-w-[92vw] max-h-[75vh] object-contain' />
             ) : (
-              <video key={current.id} src={mediaUrl(current.path)} controls autoPlay playsInline className='max-w-[92vw] max-h-[82vh]' />
+              <video key={current.id} src={mediaUrl(current.path)} controls autoPlay playsInline className='max-w-[92vw] max-h-[75vh]' />
             )}
             {(current.caption || current.taken_at) && (
               <figcaption className='text-gray-200 text-sm mt-3 text-center'>
@@ -106,6 +115,17 @@ const MediaGallery = ({ media, lat, lng }: Props): JSX.Element | null => {
                 {current.taken_at && current.caption && ' · '}
                 {current.caption}
               </figcaption>
+            )}
+            {placeId && (
+              <div className='w-full max-w-md mt-4 self-center'>
+                <Comments
+                  key={current.id}
+                  placeId={placeId}
+                  mediaId={current.id}
+                  comments={comments.filter((c) => c.media_id === current.id)}
+                  dark
+                />
+              </div>
             )}
           </figure>
         </div>

@@ -3,6 +3,7 @@ import { HiOutlineLocationMarker } from 'react-icons/hi';
 import { Entry, formatDate, formatTime, mapsUrl } from '../../utils/adventures';
 import DynamicMap from './DynamicMap';
 import MediaGallery from './MediaGallery';
+import Comments from './Comments';
 
 interface Props {
   entry: Entry;
@@ -30,39 +31,56 @@ const EntryCard = ({ entry }: Props): JSX.Element => {
         </div>
       )}
 
-      <div className='flex flex-col gap-8 mt-6'>
-        {entry.places.map((place) => (
-          <section key={place.id}>
-            {/* Tapping the name or the description opens the place in Google Maps */}
-            <a
-              href={mapsUrl(place.lat, place.lng, place.google_place_id)}
-              target='_blank'
-              rel='noreferrer'
-              title='Open in Google Maps'
-              className='group block'
-            >
-              <div className='flex items-baseline gap-2 flex-wrap'>
-                <HiOutlineLocationMarker className='text-[#0071C5] self-center shrink-0' />
-                <h3 className='text-lg dark:text-gray-200 group-hover:text-[#0071C5] group-hover:underline'>{place.name}</h3>
-                {place.arrived_at && (
-                  <span className='text-sm text-gray-500 dark:text-gray-400'>
-                    {formatTime(place.arrived_at, place.lat, place.lng)}
-                    {place.left_at && place.left_at !== place.arrived_at ? ` – ${formatTime(place.left_at, place.lat, place.lng)}` : ''}
-                  </span>
+      <div className='flex flex-col mt-6'>
+        {entry.places.map((place, i) => {
+          // Places with nothing but a name are listed compactly, close to each other
+          const bare = !place.story && place.media.length === 0;
+          const prev = entry.places[i - 1];
+          const prevBare = prev && !prev.story && prev.media.length === 0;
+          const spacing = i === 0 ? '' : bare && prevBare ? 'mt-1.5' : 'mt-8';
+          const placeComments = (place.comments || []).filter((c) => !c.media_id);
+
+          return (
+            <section key={place.id} className={spacing}>
+              {/* Tapping the name or the description opens the place in Google Maps */}
+              <a
+                href={mapsUrl(place.lat, place.lng, place.google_place_id)}
+                target='_blank'
+                rel='noreferrer'
+                title='Open in Google Maps'
+                className='group block'
+              >
+                <div className='flex items-baseline gap-2 flex-wrap'>
+                  <HiOutlineLocationMarker className='text-[#0071C5] self-center shrink-0' />
+                  <h3 className={`${bare ? 'text-base font-semibold' : 'text-lg'} dark:text-gray-200 group-hover:text-[#0071C5] group-hover:underline`}>
+                    {place.name}
+                  </h3>
+                  {place.arrived_at && (
+                    <span className='text-sm text-gray-500 dark:text-gray-400'>
+                      {formatTime(place.arrived_at, place.lat, place.lng)}
+                      {place.left_at && place.left_at !== place.arrived_at ? ` – ${formatTime(place.left_at, place.lat, place.lng)}` : ''}
+                    </span>
+                  )}
+                  <span className='text-xs text-[#0071C5] opacity-70 group-hover:opacity-100'>Map ↗</span>
+                </div>
+                {place.story && (
+                  <p className='pt-2 pb-3 whitespace-pre-line text-gray-700 dark:text-gray-300 leading-relaxed'>{place.story}</p>
                 )}
-                <span className='text-xs text-[#0071C5] opacity-70 group-hover:opacity-100'>Map ↗</span>
-              </div>
-              {place.story && (
-                <p className='pt-2 pb-3 whitespace-pre-line text-gray-700 dark:text-gray-300 leading-relaxed'>{place.story}</p>
+              </a>
+              {place.media.length > 0 && (
+                <div className='pt-2'>
+                  <MediaGallery media={place.media} lat={place.lat} lng={place.lng} placeId={place.id} comments={place.comments || []} />
+                </div>
               )}
-            </a>
-            {place.media.length > 0 && (
-              <div className='pt-2'>
-                <MediaGallery media={place.media} lat={place.lat} lng={place.lng} />
-              </div>
-            )}
-          </section>
-        ))}
+              {/* Bare places only show the comment link when someone has commented, to keep the list tight */}
+              {(!bare || placeComments.length > 0) && (
+                <div className={bare ? 'pl-6 mt-0.5' : 'mt-3'}>
+                  <Comments placeId={place.id} comments={placeComments} />
+                </div>
+              )}
+            </section>
+          );
+        })}
       </div>
     </article>
   );

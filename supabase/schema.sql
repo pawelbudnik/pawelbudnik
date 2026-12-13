@@ -135,3 +135,58 @@ drop policy if exists "adventures delete" on storage.objects;
 create policy "adventures delete" on storage.objects
   for delete to authenticated
   using (bucket_id = 'adventures' and public.is_admin());
+
+-- ---------------------------------------------------------------------------
+-- Visitor comments on places and photos/videos (added 2026-12-13)
+-- Anyone can comment on published days; only admins can delete.
+-- ---------------------------------------------------------------------------
+create table if not exists public.comments (
+  id          uuid primary key default gen_random_uuid(),
+  place_id    uuid not null references public.places (id) on delete cascade,
+  media_id    uuid references public.media (id) on delete cascade,  -- set when commenting on a photo/video
+  name        text not null check (char_length(btrim(name)) between 1 and 60),
+  body        text not null check (char_length(btrim(body)) between 1 and 1000),
+  created_at  timestamptz not null default now()
+);
+create index if not exists comments_place_id_idx on public.comments (place_id);
+alter table public.comments enable row level security;
+
+create or replace function public.place_is_published(pid uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from public.places p join public.entries e on e.id = p.entry_id
+    where p.id = pid and e.published
+  );
+$$;
+
+drop policy if exists "comments read" on public.comments;
+create policy "comments read" on public.comments
+  for select using (public.is_admin() or public.place_is_published(place_id));
+
+drop policy if exists "comments add" on public.comments;
+create policy "comments add" on public.comments
+  for insert to anon, authenticated
+  with check (
+    public.place_is_published(place_id)
+    and (media_id is null or exists (select 1 from public.media m where m.id = media_id and m.place_id = comments.place_id))
+  );
+
+drop policy if exists "comments delete" on public.comments;
+create policy "comments delete" on public.comments
+  for delete using (public.is_admin());
+
+-- Flood protection: at most 20 new comments per minute across the whole site
+create or replace function public.comments_throttle()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if (select count(*) from public.comments where created_at > now() - interval '1 minute') >= 20 then
+    raise exception 'Too many comments right now, please try again in a minute.';
+  end if;
+  new.created_at := now();
+  return new;
+end;
+$$;
+
+drop trigger if exists comments_throttle on public.comments;
+create trigger comments_throttle before insert on public.comments
+  for each row execute function public.comments_throttle();

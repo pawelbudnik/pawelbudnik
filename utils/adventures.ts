@@ -15,6 +15,15 @@ export interface Media {
   position: number;
 }
 
+export interface Comment {
+  id: string;
+  place_id: string;
+  media_id: string | null; // set when the comment is on a photo/video
+  name: string;
+  body: string;
+  created_at: string;
+}
+
 export interface Place {
   id: string;
   entry_id: string;
@@ -28,6 +37,7 @@ export interface Place {
   google_place_id: string | null;
   position: number;
   media: Media[];
+  comments?: Comment[];
 }
 
 export interface Entry {
@@ -39,7 +49,7 @@ export interface Entry {
   places: Place[];
 }
 
-export const ENTRY_SELECT = '*, places(*, media(*))';
+export const ENTRY_SELECT = '*, places(*, media(*), comments(*))';
 
 const byPosition = (a: { position: number }, b: { position: number }) => a.position - b.position;
 
@@ -48,7 +58,11 @@ export const normalizeEntry = (entry: Entry): Entry => ({
   ...entry,
   places: [...(entry.places || [])]
     .sort(byPosition)
-    .map((p) => ({ ...p, media: [...(p.media || [])].sort(byPosition) })),
+    .map((p) => ({
+      ...p,
+      media: [...(p.media || [])].sort(byPosition),
+      comments: [...(p.comments || [])].sort((a, b) => a.created_at.localeCompare(b.created_at)),
+    })),
 });
 
 export const fetchPublishedEntries = async (): Promise<Entry[]> => {

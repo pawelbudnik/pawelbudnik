@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
-  Entry, Media, Place, distanceM, fetchEntryByDate, formatDate,
+  Comment, Entry, Media, Place, distanceM, fetchEntryByDate, formatDate,
 } from '../../../utils/adventures';
 import {
   UploadItem, UploadProgress, insertPlace, sortPlacesByTime, uploadFilesToDate,
@@ -126,6 +126,12 @@ const DayEditor = ({ date, onChanged }: Props): JSX.Element => {
   const updateMedia = (m: Media, fields: Partial<Pick<Media, 'caption'>>) =>
     run('Saving…', async () => {
       const { error } = await sb.from('media').update(fields).eq('id', m.id);
+      if (error) throw error;
+    });
+
+  const deleteComment = (c: Comment) =>
+    run('Deleting comment…', async () => {
+      const { error } = await sb.from('comments').delete().eq('id', c.id);
       if (error) throw error;
     });
 
@@ -278,6 +284,7 @@ const DayEditor = ({ date, onChanged }: Props): JSX.Element => {
               onUpload={(files) => uploadFiles(files, p)}
               onUpdateMedia={updateMedia}
               onDeleteMedia={deleteMedia}
+              onDeleteComment={deleteComment}
             />
           ))}
         </div>

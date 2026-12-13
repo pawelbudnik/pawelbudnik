@@ -2,7 +2,7 @@
 import { useRef } from 'react';
 import { AiOutlineArrowDown, AiOutlineArrowUp, AiOutlineDelete } from 'react-icons/ai';
 import { HiOutlineLocationMarker } from 'react-icons/hi';
-import { Media, Place, formatTime, mediaUrl } from '../../../utils/adventures';
+import { Comment, Media, Place, formatTime, mediaUrl } from '../../../utils/adventures';
 
 interface Props {
   place: Place;
@@ -15,12 +15,13 @@ interface Props {
   onUpload: (files: File[]) => void;
   onUpdateMedia: (media: Media, fields: Partial<Pick<Media, 'caption'>>) => void;
   onDeleteMedia: (media: Media) => void;
+  onDeleteComment: (comment: Comment) => void;
 }
 
 const iconBtn = 'p-2 rounded-lg shadow-none bg-none bg-transparent text-gray-500 hover:text-[#0071C5] hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-30';
 
 const PlaceEditor = ({
-  place, index, total, busy, onUpdate, onDelete, onMove, onUpload, onUpdateMedia, onDeleteMedia,
+  place, index, total, busy, onUpdate, onDelete, onMove, onUpload, onUpdateMedia, onDeleteMedia, onDeleteComment,
 }: Props): JSX.Element => {
   const fileInput = useRef<HTMLInputElement>(null);
 
@@ -116,6 +117,34 @@ const PlaceEditor = ({
           }}
         />
       </div>
+
+      {(place.comments || []).length > 0 && (
+        <div className='mt-4 border-t border-gray-100 dark:border-gray-700 pt-3'>
+          <p className='text-xs uppercase tracking-widest text-gray-500 mb-2'>Visitor comments</p>
+          <ul className='flex flex-col gap-2'>
+            {(place.comments || []).map((c) => (
+              <li key={c.id} className='flex gap-2 items-start text-sm cursor-default'>
+                <div className='flex-1 min-w-0'>
+                  <p className='text-xs text-gray-500 dark:text-gray-400'>
+                    <b className='text-gray-700 dark:text-gray-200'>{c.name}</b>
+                    {c.media_id && ' · on a photo/video'}
+                    {' · '}{new Date(c.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
+                  </p>
+                  <p className='whitespace-pre-line dark:text-gray-300'>{c.body}</p>
+                </div>
+                <button
+                  aria-label='Delete comment'
+                  disabled={busy}
+                  className={`${iconBtn} hover:!text-red-600`}
+                  onClick={() => window.confirm(`Delete this comment by ${c.name}?`) && onDeleteComment(c)}
+                >
+                  <AiOutlineDelete />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </div>
   );
 };

@@ -52,6 +52,7 @@ const Adventures = ({ entries, error }: Props): JSX.Element => {
           <title>Adventures | Paweł Budnik</title>
           <meta name='description' content='A daily travel journal: places, photos, videos and stories from my adventures.' />
           <link rel='icon' href='/favicon.ico' />
+          <link rel='alternate' type='application/rss+xml' title='Adventures | Paweł Budnik' href='/adventures/rss.xml' />
         </Head>
 
         <div className='max-w-[960px] mx-auto px-4 pt-10 md:pt-14 pb-16'>
@@ -60,6 +61,9 @@ const Adventures = ({ entries, error }: Props): JSX.Element => {
           {entries.length > 0 && (
             <p className='text-gray-600 dark:text-gray-400'>
               {entries.length} {entries.length === 1 ? 'day' : 'days'} · {placeCount} {placeCount === 1 ? 'place' : 'places'}
+              {' · '}
+              {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+              <a href='/adventures/rss.xml' className='text-[#0071C5] hover:underline' title='Follow with an RSS reader'>RSS</a>
             </p>
           )}
 

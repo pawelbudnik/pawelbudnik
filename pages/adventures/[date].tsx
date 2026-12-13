@@ -31,6 +31,7 @@ const AdventureDay = ({ entry }: Props): JSX.Element => {
           <title>{`${title} | Adventures`}</title>
           <meta name='description' content={entry.story?.slice(0, 160) || `Adventures on ${formatDate(entry.date)}`} />
           <link rel='icon' href='/favicon.ico' />
+          <link rel='alternate' type='application/rss+xml' title='Adventures | Paweł Budnik' href='/adventures/rss.xml' />
         </Head>
         <div className='max-w-[960px] mx-auto px-4 pt-10 md:pt-14 pb-16'>
           <Link href='/adventures' className='text-sm text-[#0071C5] hover:underline'>&larr; All adventures</Link>
