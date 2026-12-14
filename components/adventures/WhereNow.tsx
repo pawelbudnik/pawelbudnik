@@ -60,7 +60,7 @@ const WhereNow = ({ handle, displayName }: Props): JSX.Element | null => {
       <button
         type='button'
         onClick={() => setOpen(true)}
-        className='inline-flex items-center gap-2 px-4 py-2 text-sm rounded-full'
+        className='inline-flex items-center gap-2 px-4 py-2 text-sm rounded-full bg-none bg-[#0071C5] hover:bg-[#005ea3] text-white'
       >
         <HiOutlineLocationMarker /> Where is {name} now?
       </button>

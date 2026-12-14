@@ -72,7 +72,7 @@ const LocationPanel = ({ sharing, handle, displayName }: Props): JSX.Element => 
 
       <section className='rounded-xl bg-white/60 dark:bg-gray-800/60 p-4 flex flex-col gap-3'>
         <div className='flex flex-wrap items-center gap-3'>
-          <button type='button' onClick={shareNow} disabled={busy} className='px-5 py-3 disabled:opacity-50'>
+          <button type='button' onClick={shareNow} disabled={busy} className='px-5 py-3 bg-none bg-[#0071C5] hover:bg-[#005ea3] text-white disabled:opacity-50'>
             {busy ? 'Getting location…' : '📍 Share my location now'}
           </button>
           <span className='text-sm text-gray-500'>

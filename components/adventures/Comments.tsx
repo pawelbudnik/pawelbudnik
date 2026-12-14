@@ -100,7 +100,7 @@ const Comments = ({ placeId, mediaId = null, comments: initial, dark = false, st
               name='website'
             />
             {error && <p className='text-red-500 text-xs'>{error}</p>}
-            <button type='submit' disabled={sending || !name.trim() || !body.trim()} className='self-start px-5 py-2 normal-case text-sm disabled:opacity-40'>
+            <button type='submit' disabled={sending || !name.trim() || !body.trim()} className='self-start px-5 py-2 normal-case text-sm bg-none bg-[#0071C5] hover:bg-[#005ea3] text-white disabled:opacity-40'>
               {sending ? 'Posting…' : 'Post comment'}
             </button>
           </form>

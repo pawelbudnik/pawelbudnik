@@ -84,7 +84,7 @@ const InvitesPanel = (): JSX.Element => {
 
       <div className='flex gap-2'>
         <input className={inputCls} placeholder='Who is it for? (only you see this)' value={note} onChange={(e) => setNote(e.target.value)} maxLength={80} />
-        <button type='button' className='px-4 shrink-0' onClick={create}>Create invite link</button>
+        <button type='button' className='px-4 shrink-0 bg-none bg-[#0071C5] hover:bg-[#005ea3] text-white' onClick={create}>Create invite link</button>
       </div>
       {error && <p className='text-sm text-red-600'>{error}</p>}
 
