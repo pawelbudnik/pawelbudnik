@@ -5,8 +5,15 @@ import { AiOutlineLeft, AiOutlineRight } from 'react-icons/ai';
 import DarkModeContext from '../hooks/DarkModeContext';
 import DayEditor from '../components/adventures/admin/DayEditor';
 import ShareInbox from '../components/adventures/admin/ShareInbox';
+import LocationPanel, { sharedAgo } from '../components/adventures/admin/LocationPanel';
+import InvitesPanel from '../components/adventures/admin/InvitesPanel';
+import useLocationSharing from '../hooks/useLocationSharing';
 import { getSupabase, isSupabaseConfigured } from '../utils/supabase';
-import { formatDate, todayISO } from '../utils/adventures';
+import {
+  Blogger, blogPath, formatDate, todayISO,
+} from '../utils/adventures';
+
+type View = 'days' | 'location' | 'invites';
 
 interface DaySummary {
   date: string;
@@ -53,7 +60,11 @@ const Admin = (): JSX.Element => {
   const configured = isSupabaseConfigured();
   const [session, setSession] = useState<Session | null>(null);
   const [checking, setChecking] = useState(true);
-  const [isAdmin, setIsAdmin] = useState<boolean | null>(null);
+  const [blogger, setBlogger] = useState<Blogger | null | undefined>(undefined); // undefined = checking
+  const [isAdmin, setIsAdmin] = useState(false);
+  const [view, setView] = useState<View>('days');
+  const [welcome, setWelcome] = useState(false);
+  const sharing = useLocationSharing(blogger ? blogger.user_id : null);
   const [date, setDate] = useState<string>(todayISO());
   const [days, setDays] = useState<DaySummary[]>([]);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -86,17 +97,27 @@ const Admin = (): JSX.Element => {
   }, [configured]);
 
   useEffect(() => {
-    if (!session) { setIsAdmin(null); return; }
-    getSupabase().from('admins').select('user_id').eq('user_id', session.user.id).maybeSingle()
-      .then(({ data }) => setIsAdmin(Boolean(data)));
-  }, [session]);
-
-  const loadDays = useCallback(async () => {
-    const { data } = await getSupabase().from('entries').select('date, title, published').order('date', { ascending: false });
-    setDays((data as DaySummary[]) || []);
+    if (new URLSearchParams(window.location.search).get('welcome')) setWelcome(true);
   }, []);
 
-  useEffect(() => { if (isAdmin) loadDays(); }, [isAdmin, loadDays]);
+  const userId = session?.user.id;
+  useEffect(() => {
+    if (!userId) { setBlogger(undefined); setIsAdmin(false); return; }
+    const sb = getSupabase();
+    sb.from('bloggers').select('user_id, handle, display_name').eq('user_id', userId).maybeSingle()
+      .then(({ data }) => setBlogger((data as Blogger) || null));
+    sb.from('admins').select('user_id').eq('user_id', userId).maybeSingle()
+      .then(({ data }) => setIsAdmin(Boolean(data)));
+  }, [userId]);
+
+  const loadDays = useCallback(async () => {
+    if (!userId) return;
+    const { data } = await getSupabase().from('entries').select('date, title, published')
+      .eq('user_id', userId).order('date', { ascending: false });
+    setDays((data as DaySummary[]) || []);
+  }, [userId]);
+
+  useEffect(() => { if (blogger) loadDays(); }, [blogger, loadDays]);
 
   let body: JSX.Element;
   if (!configured) {
@@ -105,17 +126,27 @@ const Admin = (): JSX.Element => {
     body = <p className='text-gray-500'>Loading…</p>;
   } else if (!session) {
     body = <Login />;
-  } else if (isAdmin === false) {
+  } else if (blogger === null) {
     body = (
       <div className='dark:text-gray-300'>
-        <p>Signed in as {session.user.email}, but this account is not an admin yet.</p>
-        <p className='text-sm text-gray-500 mt-2'>Add it to the admins table (see supabase/README.md), then reload.</p>
+        <p>Signed in as {session.user.email}, but this account doesn&#39;t have a blog.</p>
+        <p className='text-sm text-gray-500 mt-2'>Blogs are invite only: open the invite link you were sent.</p>
         <span className='text-[#0071C5] cursor-pointer hover:underline text-sm' onClick={() => getSupabase().auth.signOut()}>Sign out</span>
       </div>
     );
-  } else if (isAdmin === null) {
+  } else if (blogger === undefined) {
     body = <p className='text-gray-500'>Checking access…</p>;
   } else {
+    const tab = (v: View, label: string) => (
+      <span
+        onClick={() => setView(v)}
+        className={`cursor-pointer px-3 py-1.5 rounded-full text-sm ${view === v
+          ? 'bg-[#0071C5] text-white'
+          : 'text-gray-600 dark:text-gray-300 hover:bg-gray-300 dark:hover:bg-gray-700'}`}
+      >
+        {label}
+      </span>
+    );
     body = (
       <div className='grid xl:grid-cols-[220px_1fr] gap-8'>
         <aside className='flex flex-col gap-4'>
@@ -135,7 +166,7 @@ const Admin = (): JSX.Element => {
               {days.map((d) => (
                 <li
                   key={d.date}
-                  onClick={() => setDate(d.date)}
+                  onClick={() => { setDate(d.date); setView('days'); }}
                   className={`px-2 py-1.5 rounded-lg text-sm ${d.date === date ? 'bg-[#0071C5] text-white' : 'hover:bg-gray-200 dark:hover:bg-gray-800 dark:text-gray-300'}`}
                 >
                   <span className='block'>{formatDate(d.date).replace(/^\w+, /, '')}</span>
@@ -148,6 +179,23 @@ const Admin = (): JSX.Element => {
               ))}
             </ul>
           </div>
+          <div className='flex flex-col gap-1 text-sm'>
+            <span
+              className={`cursor-pointer hover:underline ${sharing.busy ? 'text-gray-500' : 'text-[#0071C5]'}`}
+              onClick={() => !sharing.busy && sharing.shareNow()}
+              title='Update "Where is … now?" on your blog'
+            >
+              {sharing.busy ? 'Getting location…' : '📍 Share my location now'}
+            </span>
+            <span className='text-xs text-gray-500'>
+              Last shared {sharedAgo(sharing.settings?.recorded_at || null)}
+              {sharing.settings?.auto_minutes && sharing.settings.visible ? ' · auto on' : ''}
+            </span>
+            {sharing.error && <span className='text-xs text-red-600'>{sharing.error}</span>}
+          </div>
+          <a href={blogPath(blogger.handle)} target='_blank' rel='noreferrer' className='text-sm text-[#0071C5] hover:underline'>
+            Your blog ↗
+          </a>
           <span className='text-xs text-gray-500 cursor-pointer hover:underline' onClick={() => getSupabase().auth.signOut()}>
             Sign out ({session.user.email})
           </span>
@@ -165,7 +213,27 @@ const Admin = (): JSX.Element => {
               </span>
             </div>
           )}
-          <DayEditor key={`${date}-${refreshKey}`} date={date} onChanged={loadDays} />
+          <div className='flex flex-wrap gap-2 mb-6'>
+            {tab('days', 'Days')}
+            {tab('location', '📍 My location')}
+            {isAdmin && tab('invites', '✉️ Invites')}
+          </div>
+          {welcome && (
+            <div className='rounded-xl bg-green-600/10 p-4 mb-6 text-sm dark:text-gray-200'>
+              <p className='font-semibold'>Welcome, {blogger.display_name}! Your blog is ready.</p>
+              <p className='pt-1'>
+                It&#39;s at{' '}
+                <a className='text-[#0071C5] hover:underline' href={blogPath(blogger.handle)} target='_blank' rel='noreferrer'>
+                  pawelbudnik.com{blogPath(blogger.handle)}
+                </a>
+                . Pick a day, write a story, add places and photos. On your phone, use &ldquo;Install&rdquo; or &ldquo;Add to Home screen&rdquo; to share photos straight from your gallery.
+              </p>
+              <span className='text-xs text-gray-500 cursor-pointer hover:underline' onClick={() => setWelcome(false)}>Dismiss</span>
+            </div>
+          )}
+          {view === 'days' && <DayEditor key={`${date}-${refreshKey}`} date={date} handle={blogger.handle} onChanged={loadDays} />}
+          {view === 'location' && <LocationPanel sharing={sharing} handle={blogger.handle} displayName={blogger.display_name} />}
+          {view === 'invites' && isAdmin && <InvitesPanel />}
         </main>
       </div>
     );

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
-  Comment, Entry, Media, Place, distanceM, fetchEntryByDate, formatDate,
+  Comment, Entry, Media, Place, dayPath, distanceM, fetchEntryByDate, formatDate, myUserId,
 } from '../../../utils/adventures';
 import {
   UploadItem, UploadProgress, insertPlace, sortPlacesByTime, uploadFilesToDate,
@@ -17,10 +17,11 @@ import TimelinePanel from './TimelinePanel';
 
 interface Props {
   date: string;
+  handle: string; // the signed-in blogger's address, for "view on site" links
   onChanged: () => void; // tell the parent the list of days changed
 }
 
-const DayEditor = ({ date, onChanged }: Props): JSX.Element => {
+const DayEditor = ({ date, handle, onChanged }: Props): JSX.Element => {
   const sb = getSupabase();
   const [entry, setEntry] = useState<Entry | null>(null);
   const [loading, setLoading] = useState(true);
@@ -34,7 +35,7 @@ const DayEditor = ({ date, onChanged }: Props): JSX.Element => {
   const dayUpload = useRef<HTMLInputElement>(null);
 
   const reload = useCallback(async () => {
-    const e = await fetchEntryByDate(date);
+    const e = await fetchEntryByDate(await myUserId(), date);
     setEntry(e);
     return e;
   }, [date]);
@@ -66,7 +67,8 @@ const DayEditor = ({ date, onChanged }: Props): JSX.Element => {
 
   const ensureEntry = async (): Promise<Entry> => {
     if (entry) return entry;
-    const { data, error } = await sb.from('entries').upsert({ date }, { onConflict: 'date' }).select('*').single();
+    const { data, error } = await sb.from('entries')
+      .upsert({ user_id: await myUserId(), date }, { onConflict: 'user_id,date' }).select('*').single();
     if (error) throw error;
     const created = { ...(data as Entry), places: [] };
     setEntry(created);
@@ -196,7 +198,7 @@ const DayEditor = ({ date, onChanged }: Props): JSX.Element => {
           <p className='text-sm text-gray-500 dark:text-gray-400'>
             {entry
               ? (entry.published
-                ? <>Visible at <Link className='text-[#0071C5] hover:underline' href={`/adventures/${date}`} target='_blank'>/adventures/{date}</Link></>
+                ? <>Visible at <Link className='text-[#0071C5] hover:underline' href={dayPath(handle, date)} target='_blank'>{dayPath(handle, date)}</Link></>
                 : 'Hidden draft, not shown on the site')
               : 'Nothing posted for this day yet'}
           </p>
@@ -234,7 +236,7 @@ const DayEditor = ({ date, onChanged }: Props): JSX.Element => {
                 <label className='flex items-center gap-2 text-sm dark:text-gray-300 cursor-pointer'>
                   <input type='checkbox' checked={entry.published} disabled={busy}
                     onChange={(e) => saveEntry({ published: e.target.checked })} />
-                  Visible on /adventures
+                  Visible on your blog
                 </label>
                 <span
                   onClick={() => !busy && window.confirm('Delete this whole day, with all its places, photos and videos?') && deleteEntry()}

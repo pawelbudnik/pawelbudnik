@@ -3,7 +3,7 @@
  * Each file goes to the place matching its GPS (a new place is created when nothing is near),
  * otherwise to the place closest in time.
  */
-import { Entry, Place, distanceM, fetchEntryByDate } from './adventures';
+import { Entry, Place, distanceM, fetchEntryByDate, myUserId } from './adventures';
 import { getSupabase, MEDIA_BUCKET } from './supabase';
 import { reverseGeocode } from './geocode';
 import { prepareMedia, uploadToStorage, PreparedMedia } from './media';
@@ -15,9 +15,11 @@ export const timeOf = (p: Pick<Place, 'arrived_at'>): number =>
 
 /** The day's entry with its places and media, created if it does not exist yet. */
 export const ensureEntry = async (date: string): Promise<Entry> => {
-  const existing = await fetchEntryByDate(date);
+  const userId = await myUserId();
+  const existing = await fetchEntryByDate(userId, date);
   if (existing) return existing;
-  const { data, error } = await getSupabase().from('entries').upsert({ date }, { onConflict: 'date' }).select('*').single();
+  const { data, error } = await getSupabase().from('entries')
+    .upsert({ user_id: userId, date }, { onConflict: 'user_id,date' }).select('*').single();
   if (error) throw error;
   return { ...(data as Entry), places: [] };
 };

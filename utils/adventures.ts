@@ -13,6 +13,7 @@ export interface Media {
   taken_at: string | null;
   caption: string | null;
   position: number;
+  created_at?: string;
 }
 
 export interface Comment {
@@ -36,18 +37,67 @@ export interface Place {
   source: 'timeline' | 'photo' | 'manual';
   google_place_id: string | null;
   position: number;
+  created_at?: string;
+  content_at?: string;
   media: Media[];
   comments?: Comment[];
 }
 
 export interface Entry {
   id: string;
+  user_id: string;
   date: string; // YYYY-MM-DD
   title: string | null;
   story: string | null;
   published: boolean;
+  created_at?: string;
+  content_at?: string;
   places: Place[];
 }
+
+/** Someone with a blog. Their blog lives at /adventures/<handle> (the site owner's at /adventures). */
+export interface Blogger {
+  user_id: string;
+  handle: string;
+  display_name: string;
+}
+
+/** The original blog, served at /adventures. */
+export const DEFAULT_HANDLE = 'pawel';
+
+export const blogPath = (handle: string): string =>
+  (handle === DEFAULT_HANDLE ? '/adventures' : `/adventures/${handle}`);
+
+export const dayPath = (handle: string, date: string): string => `${blogPath(handle)}/${date}`;
+
+export const rssPath = (handle: string): string => `${blogPath(handle)}/rss.xml`;
+
+export const firstName = (displayName: string): string => displayName.trim().split(/\s+/)[0] || displayName;
+
+export const fetchBlogger = async (handle: string): Promise<Blogger | null> => {
+  const { data, error } = await getSupabase()
+    .from('bloggers').select('user_id, handle, display_name').eq('handle', handle).maybeSingle();
+  if (error) throw error;
+  return (data as Blogger) || null;
+};
+
+/** Id of the signed-in user (from the stored session, no network call). */
+export const myUserId = async (): Promise<string> => {
+  const { data } = await getSupabase().auth.getSession();
+  const id = data.session?.user.id;
+  if (!id) throw new Error('you are signed out. Sign in again and retry.');
+  return id;
+};
+
+/** When anything was last added to a day: text, a place or a photo/video. */
+export const lastActivity = (e: Entry): number => {
+  const times = [e.content_at, e.created_at];
+  e.places.forEach((p) => {
+    times.push(p.created_at, p.content_at);
+    p.media.forEach((m) => times.push(m.created_at));
+  });
+  return Math.max(0, ...times.filter(Boolean).map((t) => new Date(t as string).getTime()));
+};
 
 export const ENTRY_SELECT = '*, places(*, media(*), comments(*))';
 
@@ -65,20 +115,22 @@ export const normalizeEntry = (entry: Entry): Entry => ({
     })),
 });
 
-export const fetchPublishedEntries = async (): Promise<Entry[]> => {
+export const fetchPublishedEntries = async (userId: string): Promise<Entry[]> => {
   const { data, error } = await getSupabase()
     .from('entries')
     .select(ENTRY_SELECT)
+    .eq('user_id', userId)
     .eq('published', true)
     .order('date', { ascending: false });
   if (error) throw error;
   return (data as Entry[]).map(normalizeEntry);
 };
 
-export const fetchEntryByDate = async (date: string): Promise<Entry | null> => {
+export const fetchEntryByDate = async (userId: string, date: string): Promise<Entry | null> => {
   const { data, error } = await getSupabase()
     .from('entries')
     .select(ENTRY_SELECT)
+    .eq('user_id', userId)
     .eq('date', date)
     .maybeSingle();
   if (error) throw error;

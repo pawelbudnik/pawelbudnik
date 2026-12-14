@@ -10,7 +10,7 @@ function MyApp({ Component, pageProps }: AppProps ): JSX.Element {
   const [darkMode, setDarkMode] = useState(false);
   const { pathname } = useRouter();
   const standaloneViewer = pathname === '/seetakeoffs' || pathname === '/pilotspy'
-    || pathname.startsWith('/adventures') || pathname === '/admin';
+    || pathname.startsWith('/adventures') || pathname.startsWith('/admin');
 
   const toggleDarkMode = () => {
     setDarkMode((prevMode) => !prevMode);

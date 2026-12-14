@@ -115,12 +115,13 @@ export const uploadToStorage = async (
   const id = typeof crypto !== 'undefined' && 'randomUUID' in crypto
     ? crypto.randomUUID()
     : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-  const path = `${date}/${id}.${prepared.ext}`;
   const contentType = prepared.blob.type || (prepared.type === 'video' ? 'video/mp4' : 'image/jpeg');
   const sb = getSupabase();
   const { data } = await sb.auth.getSession();
   const token = data.session?.access_token;
-  if (!token) throw new Error('you are signed out. Sign in again and retry.');
+  if (!token || !data.session) throw new Error('you are signed out. Sign in again and retry.');
+  // Each blogger uploads into a folder named after their user id (enforced by storage policies)
+  const path = `${data.session.user.id}/${date}/${id}.${prepared.ext}`;
   await xhrUpload(
     `${process.env.NEXT_PUBLIC_SUPABASE_URL}/storage/v1/object/${MEDIA_BUCKET}/${path}`,
     prepared.blob,

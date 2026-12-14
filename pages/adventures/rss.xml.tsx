@@ -1,77 +1,9 @@
 import type { GetServerSideProps } from 'next';
-import { Entry, fetchPublishedEntries, formatDate, formatTime, mediaUrl } from '../../utils/adventures';
-import { isSupabaseConfigured } from '../../utils/supabase';
+import { DEFAULT_HANDLE } from '../../utils/adventures';
+import { serveFeed } from '../../utils/adventuresServer';
 
-const SITE = 'https://pawelbudnik.com';
-const MAX_ITEMS = 50;
-const MAX_PHOTOS_PER_PLACE = 6;
-
-const xml = (s: string) => s
-  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-  .replace(/"/g, '&quot;').replace(/'/g, '&apos;');
-const html = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-const paragraphs = (s: string) => s.split(/\n{2,}/).map((p) => `<p>${html(p).replace(/\n/g, '<br/>')}</p>`).join('');
-const cdata = (s: string) => `<![CDATA[${s.replace(/]]>/g, ']]]]><![CDATA[>')}]]>`;
-
-/** Full HTML of one day, so feed readers can show it without opening the site. */
-const dayHtml = (e: Entry): string => {
-  const parts: string[] = [];
-  if (e.story) parts.push(paragraphs(e.story));
-  e.places.forEach((p) => {
-    const time = p.arrived_at
-      ? ` <small>${formatTime(p.arrived_at, p.lat, p.lng)}${p.left_at && p.left_at !== p.arrived_at ? `–${formatTime(p.left_at, p.lat, p.lng)}` : ''}</small>`
-      : '';
-    parts.push(`<h3>📍 ${html(p.name)}${time}</h3>`);
-    if (p.story) parts.push(paragraphs(p.story));
-    const images = p.media.filter((m) => m.type === 'image').slice(0, MAX_PHOTOS_PER_PLACE);
-    images.forEach((m) => parts.push(`<p><img src="${mediaUrl(m.path)}" alt="${html(m.caption || p.name)}" style="max-width:100%"/>${m.caption ? `<br/><em>${html(m.caption)}</em>` : ''}</p>`));
-    const more = p.media.length - images.length;
-    if (more > 0) {
-      parts.push(`<p><a href="${SITE}/adventures/${e.date}/">+ ${more} more ${more === 1 ? 'photo/video' : 'photos/videos'} on the site</a></p>`);
-    }
-  });
-  return parts.join('\n');
-};
-
-const buildFeed = (entries: Entry[]): string => {
-  const items = entries.slice(0, MAX_ITEMS).map((e) => {
-    const url = `${SITE}/adventures/${e.date}/`;
-    const title = e.title ? `${e.title} (${formatDate(e.date)})` : formatDate(e.date);
-    const firstImage = e.places.flatMap((p) => p.media).find((m) => m.type === 'image');
-    // Published at noon New Zealand time on the day (stable, so readers don't show items as new again)
-    const pubDate = new Date(`${e.date}T12:00:00+13:00`).toUTCString();
-    return `    <item>
-      <title>${xml(title)}</title>
-      <link>${url}</link>
-      <guid isPermaLink="true">${url}</guid>
-      <pubDate>${pubDate}</pubDate>
-      <description>${cdata(dayHtml(e))}</description>${firstImage ? `
-      <enclosure url="${xml(mediaUrl(firstImage.path))}" type="image/jpeg" length="0"/>` : ''}
-    </item>`;
-  });
-
-  return `<?xml version="1.0" encoding="UTF-8"?>
-<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
-  <channel>
-    <title>Adventures | Paweł Budnik</title>
-    <link>${SITE}/adventures/</link>
-    <description>A daily travel journal: places, photos, videos and stories.</description>
-    <language>en</language>
-    <atom:link href="${SITE}/adventures/rss.xml" rel="self" type="application/rss+xml"/>
-${items.join('\n')}
-  </channel>
-</rss>
-`;
-};
-
-export const getServerSideProps: GetServerSideProps = async ({ res }) => {
-  const entries = isSupabaseConfigured() ? await fetchPublishedEntries().catch(() => []) : [];
-  res.setHeader('Content-Type', 'application/rss+xml; charset=utf-8');
-  res.setHeader('Cache-Control', 'public, s-maxage=600, stale-while-revalidate=3600');
-  res.write(buildFeed(entries));
-  res.end();
-  return { props: {} };
-};
+/** /adventures/rss.xml: feed of the site owner's blog. */
+export const getServerSideProps: GetServerSideProps = ({ res }) => serveFeed(DEFAULT_HANDLE, res);
 
 const Rss = (): null => null;
 export default Rss;

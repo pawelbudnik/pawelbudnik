@@ -7,9 +7,11 @@ import Comments from './Comments';
 
 interface Props {
   entry: Entry;
+  dayHref: string;
+  isNew?: boolean; // something was added since the visitor's last visit
 }
 
-const EntryCard = ({ entry }: Props): JSX.Element => {
+const EntryCard = ({ entry, dayHref, isNew = false }: Props): JSX.Element => {
   const points = entry.places.map((p) => ({
     id: p.id, lat: p.lat, lng: p.lng, label: p.name, group: entry.date,
   }));
@@ -17,11 +19,19 @@ const EntryCard = ({ entry }: Props): JSX.Element => {
   return (
     <article id={entry.date} className='scroll-mt-24 relative md:pl-10'>
       {/* timeline dot */}
-      <span className='hidden md:block absolute left-[-7px] top-2 w-3.5 h-3.5 rounded-full bg-[#0071C5] ring-4 ring-[#ecf0f3] dark:ring-gray-900' />
+      <span className={`hidden md:block absolute left-[-7px] top-2 w-3.5 h-3.5 rounded-full ring-4 ring-[#ecf0f3] dark:ring-gray-900 ${isNew ? 'bg-orange-500' : 'bg-[#0071C5]'}`} />
 
-      <Link href={`/adventures/${entry.date}`} className='uppercase text-sm tracking-widest text-[#0071C5] hover:underline'>
-        {formatDate(entry.date)}
-      </Link>
+      <div className='flex items-center gap-2'>
+        <Link href={dayHref} className='uppercase text-sm tracking-widest text-[#0071C5] hover:underline'>
+          {formatDate(entry.date)}
+        </Link>
+        {isNew && (
+          <span className='inline-flex items-center gap-1 text-xs font-semibold text-orange-600 dark:text-orange-400' title='Added since your last visit'>
+            <span className='w-2 h-2 rounded-full bg-orange-500 animate-pulse' />
+            New
+          </span>
+        )}
+      </div>
       {entry.title && <h2 className='py-2 dark:text-gray-200'>{entry.title}</h2>}
       {entry.story && <p className='py-2 whitespace-pre-line text-gray-700 dark:text-gray-300 leading-relaxed'>{entry.story}</p>}
 
