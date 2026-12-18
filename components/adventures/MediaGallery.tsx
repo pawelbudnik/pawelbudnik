@@ -1,5 +1,5 @@
 /* eslint-disable @next/next/no-img-element */
-import { useCallback, useEffect, useState } from 'react';
+import { TouchEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { AiOutlineClose, AiOutlineLeft, AiOutlineRight } from 'react-icons/ai';
 import { BsPlayFill } from 'react-icons/bs';
 import {
@@ -19,6 +19,7 @@ const MediaGallery = ({ media, lat, lng, placeId, comments = [] }: Props): JSX.E
   const [open, setOpen] = useState<number | null>(null);
 
   const close = useCallback(() => setOpen(null), []);
+  const touchStart = useRef<{ x: number; y: number } | null>(null);
   const step = useCallback(
     (delta: number) => setOpen((i) => (i === null ? i : (i + delta + media.length) % media.length)),
     [media.length],
@@ -47,6 +48,22 @@ const MediaGallery = ({ media, lat, lng, placeId, comments = [] }: Props): JSX.E
       document.body.style.overflow = '';
     };
   }, [open, close, step]);
+
+  // Swipe left/right on a photo to move between items (not on video controls or the comment form)
+  const onTouchStart = (e: TouchEvent) => {
+    const t = e.target as HTMLElement;
+    touchStart.current = media.length > 1 && !t.closest('video, input, textarea, button')
+      ? { x: e.touches[0].clientX, y: e.touches[0].clientY }
+      : null;
+  };
+  const onTouchEnd = (e: TouchEvent) => {
+    const start = touchStart.current;
+    touchStart.current = null;
+    if (!start) return;
+    const dx = e.changedTouches[0].clientX - start.x;
+    const dy = e.changedTouches[0].clientY - start.y;
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) step(dx < 0 ? 1 : -1);
+  };
 
   if (!media.length) return null;
 
@@ -88,10 +105,21 @@ const MediaGallery = ({ media, lat, lng, placeId, comments = [] }: Props): JSX.E
       </div>
 
       {current && (
-        <div className='fixed inset-0 z-[200] bg-black/90 flex justify-center overflow-y-auto' onClick={close}>
+        <div
+          className='fixed inset-0 z-[200] bg-black/90 flex justify-center overflow-y-auto'
+          onClick={close}
+          onTouchStart={onTouchStart}
+          onTouchEnd={onTouchEnd}
+        >
+          {/* Top bar: position on the left, close on the right; arrows sit at mid-height on the sides */}
+          {media.length > 1 && (
+            <span className='fixed top-5 left-4 z-10 text-sm text-gray-300 bg-black/50 rounded-full px-3 py-1 pointer-events-none'>
+              {(open ?? 0) + 1} / {media.length}
+            </span>
+          )}
           <button
             aria-label='Close'
-            className='absolute top-4 right-4 p-3 rounded-full shadow-none bg-white/10 hover:bg-white/20 bg-none'
+            className='fixed top-3 right-3 z-10 p-3 rounded-full shadow-none bg-none bg-black/50 hover:bg-black/70 md:bg-white/10 md:hover:bg-white/20 text-white'
             onClick={close}
           >
             <AiOutlineClose size={22} />
@@ -100,21 +128,21 @@ const MediaGallery = ({ media, lat, lng, placeId, comments = [] }: Props): JSX.E
             <>
               <button
                 aria-label='Previous'
-                className='absolute left-2 md:left-6 p-3 rounded-full shadow-none bg-white/10 hover:bg-white/20 bg-none'
+                className='fixed top-1/2 -translate-y-1/2 z-10 p-2.5 md:p-3 rounded-full shadow-none bg-none bg-black/50 hover:bg-black/70 md:bg-white/10 md:hover:bg-white/20 text-white left-1.5 md:left-6'
                 onClick={(e) => { e.stopPropagation(); step(-1); }}
               >
                 <AiOutlineLeft size={22} />
               </button>
               <button
                 aria-label='Next'
-                className='absolute right-2 md:right-6 p-3 rounded-full shadow-none bg-white/10 hover:bg-white/20 bg-none'
+                className='fixed top-1/2 -translate-y-1/2 z-10 p-2.5 md:p-3 rounded-full shadow-none bg-none bg-black/50 hover:bg-black/70 md:bg-white/10 md:hover:bg-white/20 text-white right-1.5 md:right-6'
                 onClick={(e) => { e.stopPropagation(); step(1); }}
               >
                 <AiOutlineRight size={22} />
               </button>
             </>
           )}
-          <figure className='max-w-[92vw] my-auto py-16 flex flex-col items-center' onClick={(e) => e.stopPropagation()}>
+          <figure className='max-w-[92vw] md:max-w-[84vw] my-auto pt-20 pb-16 flex flex-col items-center' onClick={(e) => e.stopPropagation()}>
             {current.type === 'image' ? (
               <img src={mediaUrl(current.path)} alt={current.caption || ''} className='max-w-[92vw] max-h-[75vh] object-contain' />
             ) : (
