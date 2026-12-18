@@ -22,6 +22,14 @@ const MediaGallery = ({ media, lat, lng, placeId, comments = [] }: Props): JSX.E
     [media.length],
   );
 
+  // Opened from a "replied to your comment" notification on a photo/video
+  useEffect(() => {
+    const target = window.location.hash.match(/^#c-([0-9a-f-]{36})$/)?.[1];
+    const c = target && comments.find((x) => x.id === target);
+    const index = c && c.media_id ? media.findIndex((x) => x.id === c.media_id) : -1;
+    if (index >= 0) setOpen(index);
+  }, [comments, media]);
+
   useEffect(() => {
     if (open === null) return undefined;
     const onKey = (e: KeyboardEvent) => {
@@ -67,9 +75,9 @@ const MediaGallery = ({ media, lat, lng, placeId, comments = [] }: Props): JSX.E
                 </div>
               </>
             )}
-            {comments.some((c) => c.media_id === m.id) && (
+            {comments.some((c) => c.media_id === m.id && !c.parent_id) && (
               <span className='absolute bottom-1.5 right-1.5 text-xs bg-black/60 text-white rounded-full px-2 py-0.5'>
-                💬 {comments.filter((c) => c.media_id === m.id).length}
+                💬 {comments.filter((c) => c.media_id === m.id && !c.parent_id).length}
               </span>
             )}
           </div>

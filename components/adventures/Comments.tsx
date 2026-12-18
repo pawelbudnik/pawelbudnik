@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useRef, useState } from 'react';
-import type { Comment } from '../../utils/adventures';
+import { COMMENT_COLUMNS, Comment } from '../../utils/adventures';
 import { getSupabase } from '../../utils/supabase';
+import { getVisitorKey } from '../../utils/visitor';
 
 interface Props {
   placeId: string;
@@ -27,6 +28,14 @@ const Comments = ({ placeId, mediaId = null, comments: initial, dark = false, st
 
   useEffect(() => { setName(localStorage.getItem(NAME_KEY) || ''); }, []);
 
+  // Opened from a "replied to your comment" notification: /adventures/…#c-<comment id>
+  useEffect(() => {
+    const target = window.location.hash.match(/^#c-([0-9a-f-]{36})$/)?.[1];
+    if (!target || !initial.some((c) => c.id === target)) return;
+    setOpen(true);
+    setTimeout(() => document.getElementById(`c-${target}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 300);
+  }, [initial]);
+
   const muted = dark ? 'text-gray-400' : 'text-gray-500 dark:text-gray-400';
   const text = dark ? 'text-gray-100' : 'text-gray-700 dark:text-gray-300';
   const input = dark
@@ -40,8 +49,10 @@ const Comments = ({ placeId, mediaId = null, comments: initial, dark = false, st
     setError(null);
     const { data, error: err } = await getSupabase()
       .from('comments')
-      .insert({ place_id: placeId, media_id: mediaId, name: name.trim(), body: body.trim() })
-      .select('*')
+      .insert({
+        place_id: placeId, media_id: mediaId, name: name.trim(), body: body.trim(), visitor_key: getVisitorKey(true),
+      })
+      .select(COMMENT_COLUMNS)
       .single();
     setSending(false);
     if (err) {
@@ -49,11 +60,12 @@ const Comments = ({ placeId, mediaId = null, comments: initial, dark = false, st
       return;
     }
     localStorage.setItem(NAME_KEY, name.trim());
-    setComments((c) => [...c, data as Comment]);
+    setComments((c) => [...c, data as unknown as Comment]);
     setBody('');
   };
 
-  const label = comments.length ? `${comments.length} ${comments.length === 1 ? 'comment' : 'comments'}` : 'Comment';
+  const count = comments.filter((c) => !c.parent_id).length;
+  const label = count ? `${count} ${count === 1 ? 'comment' : 'comments'}` : 'Comment';
 
   return (
     <div className='text-sm' onClick={(e) => e.stopPropagation()}>
@@ -66,10 +78,20 @@ const Comments = ({ placeId, mediaId = null, comments: initial, dark = false, st
 
       {open && (
         <div className='mt-2 flex flex-col gap-3'>
-          {comments.map((c) => (
-            <div key={c.id}>
+          {comments.filter((c) => !c.parent_id).map((c) => (
+            <div key={c.id} id={`c-${c.id}`} className='scroll-mt-24'>
               <p className={`text-xs ${muted}`}><b className={dark ? 'text-gray-200' : 'text-gray-800 dark:text-gray-200'}>{c.name}</b> · {when(c.created_at)}</p>
               <p className={`whitespace-pre-line ${text}`}>{c.body}</p>
+              {comments.filter((r) => r.parent_id === c.id).map((r) => (
+                <div key={r.id} id={`c-${r.id}`} className={`mt-2 ml-4 pl-3 border-l-2 ${dark ? 'border-sky-400/60' : 'border-[#0071C5]/50'}`}>
+                  <p className={`text-xs ${muted}`}>
+                    <b className={dark ? 'text-sky-300' : 'text-[#0071C5]'}>{r.name}</b>
+                    {r.is_author && <span className={`ml-1.5 px-1.5 rounded text-[10px] uppercase tracking-wide ${dark ? 'bg-sky-400/20 text-sky-200' : 'bg-[#0071C5]/10 text-[#0071C5]'}`}>author</span>}
+                    {' · '}{when(r.created_at)}
+                  </p>
+                  <p className={`whitespace-pre-line ${text}`}>{r.body}</p>
+                </div>
+              ))}
             </div>
           ))}
           <form onSubmit={submit} className='flex flex-col gap-2'>

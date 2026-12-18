@@ -7,13 +7,14 @@ import DayEditor from '../components/adventures/admin/DayEditor';
 import ShareInbox from '../components/adventures/admin/ShareInbox';
 import LocationPanel, { sharedAgo } from '../components/adventures/admin/LocationPanel';
 import InvitesPanel from '../components/adventures/admin/InvitesPanel';
+import CommentsInbox, { countOpenComments } from '../components/adventures/admin/CommentsInbox';
 import useLocationSharing from '../hooks/useLocationSharing';
 import { getSupabase, isSupabaseConfigured } from '../utils/supabase';
 import {
   Blogger, blogPath, formatDate, todayISO,
 } from '../utils/adventures';
 
-type View = 'days' | 'location' | 'invites';
+type View = 'days' | 'comments' | 'location' | 'invites';
 
 interface DaySummary {
   date: string;
@@ -64,6 +65,7 @@ const Admin = (): JSX.Element => {
   const [isAdmin, setIsAdmin] = useState(false);
   const [view, setView] = useState<View>('days');
   const [welcome, setWelcome] = useState(false);
+  const [openComments, setOpenComments] = useState(0);
   const sharing = useLocationSharing(blogger ? blogger.user_id : null);
   const [date, setDate] = useState<string>(todayISO());
   const [days, setDays] = useState<DaySummary[]>([]);
@@ -119,6 +121,11 @@ const Admin = (): JSX.Element => {
 
   useEffect(() => { if (blogger) loadDays(); }, [blogger, loadDays]);
 
+  // Badge on the Comments tab; refreshed when switching tabs or days
+  useEffect(() => {
+    if (blogger) countOpenComments(blogger.user_id).then(setOpenComments).catch(() => undefined);
+  }, [blogger, view, date]);
+
   let body: JSX.Element;
   if (!configured) {
     body = <p className='dark:text-gray-300'>Supabase is not configured. Set NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_ANON_KEY (see supabase/README.md).</p>;
@@ -137,7 +144,7 @@ const Admin = (): JSX.Element => {
   } else if (blogger === undefined) {
     body = <p className='text-gray-500'>Checking access…</p>;
   } else {
-    const tab = (v: View, label: string) => (
+    const tab = (v: View, label: string, badge = 0) => (
       <span
         onClick={() => setView(v)}
         className={`cursor-pointer px-3 py-1.5 rounded-full text-sm ${view === v
@@ -145,6 +152,9 @@ const Admin = (): JSX.Element => {
           : 'text-gray-600 dark:text-gray-300 hover:bg-gray-300 dark:hover:bg-gray-700'}`}
       >
         {label}
+        {badge > 0 && (
+          <span className='ml-1.5 inline-flex items-center justify-center min-w-[20px] h-5 px-1 rounded-full bg-red-600 text-white text-xs font-bold'>{badge}</span>
+        )}
       </span>
     );
     body = (
@@ -215,6 +225,7 @@ const Admin = (): JSX.Element => {
           )}
           <div className='flex flex-wrap gap-2 mb-6'>
             {tab('days', 'Days')}
+            {tab('comments', '💬 Comments', openComments)}
             {tab('location', '📍 My location')}
             {isAdmin && tab('invites', '✉️ Invites')}
           </div>
@@ -232,6 +243,7 @@ const Admin = (): JSX.Element => {
             </div>
           )}
           {view === 'days' && <DayEditor key={`${date}-${refreshKey}`} date={date} handle={blogger.handle} onChanged={loadDays} />}
+          {view === 'comments' && <CommentsInbox blogger={blogger} onCountChange={setOpenComments} />}
           {view === 'location' && <LocationPanel sharing={sharing} handle={blogger.handle} displayName={blogger.display_name} />}
           {view === 'invites' && isAdmin && <InvitesPanel />}
         </main>

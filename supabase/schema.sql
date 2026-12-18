@@ -369,3 +369,76 @@ begin
 end;
 $$;
 grant execute on function public.push_location(text, double precision, double precision, real, timestamptz) to anon, authenticated;
+
+-- ---------------------------------------------------------------------------
+-- Replies to comments (added 2026-12-18)
+-- The blogger replies from /admin (or skips). Each visitor's browser keeps a
+-- random visitor_key; replies_for(key) lets it show "X replied to you".
+-- ---------------------------------------------------------------------------
+alter table public.comments add column if not exists parent_id uuid references public.comments (id) on delete cascade;
+alter table public.comments add column if not exists is_author boolean not null default false;  -- written by the blogger
+alter table public.comments add column if not exists handled_at timestamptz;                       -- replied to or skipped
+alter table public.comments add column if not exists visitor_key text
+  check (visitor_key is null or visitor_key ~ '^[A-Za-z0-9-]{20,64}$');
+create index if not exists comments_parent_id_idx on public.comments (parent_id);
+create index if not exists comments_visitor_key_idx on public.comments (visitor_key) where visitor_key is not null;
+
+-- Visitors: top-level comments only, never marked as the author's or handled
+drop policy if exists "comments add" on public.comments;
+create policy "comments add" on public.comments
+  for insert to anon, authenticated
+  with check (
+    public.place_is_published(place_id)
+    and not is_author and handled_at is null and parent_id is null
+    and (media_id is null or exists (select 1 from public.media m where m.id = media_id and m.place_id = comments.place_id))
+  );
+
+-- The blogger: replies on their own places, to a top-level comment of the same place/photo
+drop policy if exists "comments reply" on public.comments;
+create policy "comments reply" on public.comments
+  for insert to authenticated
+  with check (
+    is_author and public.owns_place(place_id) and parent_id is not null
+    and exists (
+      select 1 from public.comments p
+      where p.id = comments.parent_id and p.parent_id is null and p.place_id = comments.place_id
+        and p.media_id is not distinct from comments.media_id
+    )
+  );
+
+-- The blogger marks comments as handled (skip)
+drop policy if exists "comments handle" on public.comments;
+create policy "comments handle" on public.comments
+  for update using (public.owns_place(place_id)) with check (public.owns_place(place_id));
+
+create or replace function public.comments_mark_replied()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if new.is_author and new.parent_id is not null then
+    update public.comments set handled_at = now() where id = new.parent_id and handled_at is null;
+  end if;
+  return null;
+end;
+$$;
+drop trigger if exists comments_mark_replied on public.comments;
+create trigger comments_mark_replied after insert on public.comments
+  for each row execute function public.comments_mark_replied();
+
+create or replace function public.replies_for(p_key text)
+returns table (
+  reply_id uuid, comment_id uuid, reply text, replied_at timestamptz, author text,
+  your_comment text, place_name text, media_id uuid, date date, handle text
+)
+language sql stable security definer set search_path = public as $$
+  select r.id, c.id, r.body, r.created_at, r.name,
+         left(c.body, 160), pl.name, c.media_id, e.date, b.handle
+  from public.comments c
+  join public.comments r on r.parent_id = c.id and r.is_author
+  join public.places pl on pl.id = c.place_id
+  join public.entries e on e.id = pl.entry_id and e.published
+  join public.bloggers b on b.user_id = e.user_id
+  where p_key is not null and length(p_key) >= 20 and c.visitor_key = p_key
+  order by r.created_at desc
+  limit 50;
+$$;
+grant execute on function public.replies_for(text) to anon, authenticated;

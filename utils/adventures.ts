@@ -20,6 +20,9 @@ export interface Comment {
   id: string;
   place_id: string;
   media_id: string | null; // set when the comment is on a photo/video
+  parent_id?: string | null; // set on the blogger's replies
+  is_author?: boolean; // written by the blogger
+  handled_at?: string | null; // the blogger replied or skipped it
   name: string;
   body: string;
   created_at: string;
@@ -99,7 +102,8 @@ export const lastActivity = (e: Entry): number => {
   return Math.max(0, ...times.filter(Boolean).map((t) => new Date(t as string).getTime()));
 };
 
-export const ENTRY_SELECT = '*, places(*, media(*), comments(*))';
+export const COMMENT_COLUMNS = 'id, place_id, media_id, parent_id, is_author, handled_at, name, body, created_at';
+export const ENTRY_SELECT = '*, places(*, media(*), comments(id, place_id, media_id, parent_id, is_author, handled_at, name, body, created_at))';
 
 const byPosition = (a: { position: number }, b: { position: number }) => a.position - b.position;
 

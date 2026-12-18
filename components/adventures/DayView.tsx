@@ -3,6 +3,7 @@ import Head from 'next/head';
 import Link from 'next/link';
 import DarkModeContext from '../../hooks/DarkModeContext';
 import EntryCard from './EntryCard';
+import ReplyNotifications from './ReplyNotifications';
 import { blogPath, dayPath, formatDate, rssPath } from '../../utils/adventures';
 import type { DayProps } from '../../utils/adventuresServer';
 
@@ -20,6 +21,7 @@ const DayView = ({ blogger, entry }: DayProps): JSX.Element => {
           <link rel='icon' href='/favicon.ico' />
           <link rel='alternate' type='application/rss+xml' title={`Adventures | ${blogger.display_name}`} href={rssPath(blogger.handle)} />
         </Head>
+        <ReplyNotifications />
         <div className='max-w-[960px] mx-auto px-4 pt-10 md:pt-14 pb-16'>
           <Link href={blogPath(blogger.handle)} className='text-sm text-[#0071C5] hover:underline'>
             &larr; All of {blogger.display_name}&#39;s adventures

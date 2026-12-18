@@ -3,6 +3,7 @@ import Head from 'next/head';
 import DarkModeContext from '../../hooks/DarkModeContext';
 import useNewSinceLastVisit from '../../hooks/useNewSinceLastVisit';
 import EntryCard from './EntryCard';
+import ReplyNotifications from './ReplyNotifications';
 import WhereNow from './WhereNow';
 import DynamicMap, { MapPoint } from './DynamicMap';
 import {
@@ -50,6 +51,7 @@ const BlogHome = ({ blogger, entries, error, sharesLocation }: BlogProps): JSX.E
           <link rel='icon' href='/favicon.ico' />
           <link rel='alternate' type='application/rss+xml' title={feedTitle} href={rssPath(blogger.handle)} />
         </Head>
+        <ReplyNotifications />
 
         <div className='max-w-[960px] mx-auto px-4 pt-10 md:pt-14 pb-16'>
           <p className='uppercase text-xl tracking-widest text-[#0071C5]'>Adventures</p>
