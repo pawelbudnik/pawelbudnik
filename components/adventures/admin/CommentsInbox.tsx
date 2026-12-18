@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { getSupabase } from '../../../utils/supabase';
 import {
-  Blogger, dayPath, formatDate, mediaUrl,
+  Blogger, dayPath, formatDate, thumbUrl,
 } from '../../../utils/adventures';
 
 interface InboxComment {
@@ -14,7 +14,7 @@ interface InboxComment {
   created_at: string;
   handled_at: string | null;
   places: { name: string; entries: { date: string; user_id: string } };
-  media: { path: string; type: 'image' | 'video' } | null;
+  media: { path: string; type: 'image' | 'video'; thumb_path: string | null } | null;
   replies?: { id: string; body: string; created_at: string }[];
 }
 
@@ -24,7 +24,7 @@ interface Props {
 }
 
 const SELECT = `id, place_id, media_id, name, body, created_at, handled_at,
-  places!inner(name, entries!inner(date, user_id)), media(path, type)`;
+  places!inner(name, entries!inner(date, user_id)), media(path, type, thumb_path)`;
 
 const ago = (iso: string): string => {
   const mins = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
@@ -146,9 +146,9 @@ const CommentsInbox = ({ blogger, onCountChange }: Props): JSX.Element => {
             <div className='flex gap-3'>
               {c.media && (
                 <a href={link} target='_blank' rel='noreferrer' className='shrink-0'>
-                  {c.media.type === 'image'
-                    ? <img src={mediaUrl(c.media.path)} alt='' className='w-16 h-16 object-cover rounded-lg' />
-                    : <video src={`${mediaUrl(c.media.path)}#t=0.1`} muted playsInline preload='metadata' className='w-16 h-16 object-cover rounded-lg' />}
+                  {thumbUrl(c.media)
+                    ? <img src={thumbUrl(c.media) as string} alt='' className='w-16 h-16 object-cover rounded-lg' />
+                    : <div className='w-16 h-16 rounded-lg bg-gray-800 text-white text-xs flex items-center justify-center'>▶</div>}
                 </a>
               )}
               <div className='min-w-0 flex-1'>

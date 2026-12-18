@@ -4,9 +4,11 @@
  * otherwise to the place closest in time.
  */
 import { Entry, Place, distanceM, fetchEntryByDate, myUserId } from './adventures';
-import { getSupabase, MEDIA_BUCKET } from './supabase';
+import { getSupabase } from './supabase';
 import { reverseGeocode } from './geocode';
-import { prepareMedia, uploadToStorage, PreparedMedia } from './media';
+import {
+  deleteFromStorage, prepareMedia, uploadToStorage, PreparedMedia,
+} from './media';
 
 const SAME_PLACE_METRES = 400;
 
@@ -134,11 +136,12 @@ export const uploadFilesToDate = async (
       const before = places.length;
       const place = target || (await resolvePlaceFor(entry, places, prepared));
       if (places.length > before) resort = true;
-      const path = await uploadToStorage(prepared, date, (loaded, total) => report('uploading', total ? loaded / total : 0));
+      const { path, thumbPath } = await uploadToStorage(prepared, date, (loaded, total) => report('uploading', total ? loaded / total : 0));
       report('saving', 0);
       const { error } = await sb.from('media').insert({
         place_id: place.id,
         path,
+        thumb_path: thumbPath,
         type: prepared.type,
         width: prepared.width,
         height: prepared.height,
@@ -146,7 +149,7 @@ export const uploadFilesToDate = async (
         position: nextPos[place.id] ?? 0,
       });
       if (error) {
-        await sb.storage.from(MEDIA_BUCKET).remove([path]);
+        await deleteFromStorage([path, thumbPath]);
         throw error;
       }
       nextPos[place.id] = (nextPos[place.id] ?? 0) + 1;

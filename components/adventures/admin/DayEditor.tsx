@@ -8,7 +8,8 @@ import {
 } from '../../../utils/dayUpload';
 import MediaReview from './MediaReview';
 import UploadStatusBar from './UploadStatusBar';
-import { getSupabase, MEDIA_BUCKET } from '../../../utils/supabase';
+import { getSupabase } from '../../../utils/supabase';
+import { deleteFromStorage } from '../../../utils/media';
 import { reverseGeocode } from '../../../utils/geocode';
 import { TimelineVisit } from '../../../utils/timeline';
 import DynamicMap, { MapPoint } from '../DynamicMap';
@@ -86,10 +87,10 @@ const DayEditor = ({ date, handle, onChanged }: Props): JSX.Element => {
   const deleteEntry = () =>
     run('Deleting day…', async () => {
       if (!entry) return;
-      const paths = entry.places.flatMap((p) => p.media.map((m) => m.path));
-      if (paths.length) await sb.storage.from(MEDIA_BUCKET).remove(paths);
+      const paths = entry.places.flatMap((p) => p.media.flatMap((m) => [m.path, m.thumb_path]));
       const { error } = await sb.from('entries').delete().eq('id', entry.id);
       if (error) throw error;
+      await deleteFromStorage(paths);
     });
 
   // ---- Timeline -----------------------------------------------------------
@@ -141,7 +142,7 @@ const DayEditor = ({ date, handle, onChanged }: Props): JSX.Element => {
     run('Deleting…', async () => {
       const { error } = await sb.from('media').delete().eq('id', m.id);
       if (error) throw error;
-      await sb.storage.from(MEDIA_BUCKET).remove([m.path]);
+      await deleteFromStorage([m.path, m.thumb_path]);
     });
 
   // ---- Places -------------------------------------------------------------
@@ -153,10 +154,10 @@ const DayEditor = ({ date, handle, onChanged }: Props): JSX.Element => {
 
   const deletePlace = (p: Place) =>
     run('Deleting…', async () => {
-      const paths = p.media.map((m) => m.path);
+      const paths = p.media.flatMap((m) => [m.path, m.thumb_path]);
       const { error } = await sb.from('places').delete().eq('id', p.id);
       if (error) throw error;
-      if (paths.length) await sb.storage.from(MEDIA_BUCKET).remove(paths);
+      await deleteFromStorage(paths);
     });
 
   const movePlace = (index: number, delta: number) =>

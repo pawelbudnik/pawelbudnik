@@ -20,4 +20,3 @@ export const getSupabase = (): SupabaseClient => {
   return client;
 };
 
-export const MEDIA_BUCKET = 'adventures';

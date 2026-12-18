@@ -1,5 +1,5 @@
 import tzlookup from '@photostructure/tz-lookup';
-import { getSupabase, MEDIA_BUCKET } from './supabase';
+import { getSupabase } from './supabase';
 
 export type MediaType = 'image' | 'video';
 
@@ -14,6 +14,7 @@ export interface Media {
   caption: string | null;
   position: number;
   created_at?: string;
+  thumb_path?: string | null; // small JPEG (photo thumbnail or video poster)
 }
 
 export interface Comment {
@@ -141,8 +142,15 @@ export const fetchEntryByDate = async (userId: string, date: string): Promise<En
   return data ? normalizeEntry(data as Entry) : null;
 };
 
+/** Photos and videos are served from Cloudflare R2 (infra/adventures-media), which has no bandwidth fees. */
+export const MEDIA_BASE = process.env.NEXT_PUBLIC_MEDIA_URL || 'https://media.pawelbudnik.com';
+
 export const mediaUrl = (path: string): string =>
-  getSupabase().storage.from(MEDIA_BUCKET).getPublicUrl(path).data.publicUrl;
+  `${MEDIA_BASE}/${path.split('/').map(encodeURIComponent).join('/')}`;
+
+/** Small version for grids and previews: the thumbnail, or the full photo for old items without one. */
+export const thumbUrl = (m: Pick<Media, 'path' | 'type' | 'thumb_path'>): string | null =>
+  (m.thumb_path ? mediaUrl(m.thumb_path) : m.type === 'image' ? mediaUrl(m.path) : null);
 
 export const formatDate = (date: string): string =>
   new Date(`${date}T12:00:00`).toLocaleDateString('en-GB', {

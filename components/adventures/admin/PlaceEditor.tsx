@@ -2,7 +2,9 @@
 import { useRef } from 'react';
 import { AiOutlineArrowDown, AiOutlineArrowUp, AiOutlineDelete } from 'react-icons/ai';
 import { HiOutlineLocationMarker } from 'react-icons/hi';
-import { Comment, Media, Place, formatTime, mediaUrl } from '../../../utils/adventures';
+import {
+  Comment, Media, Place, formatTime, thumbUrl,
+} from '../../../utils/adventures';
 
 interface Props {
   place: Place;
@@ -77,8 +79,10 @@ const PlaceEditor = ({
           <div key={m.id} className='relative group'>
             <div className='aspect-square rounded-lg overflow-hidden bg-gray-200 dark:bg-gray-900'>
               {m.type === 'image'
-                ? <img src={mediaUrl(m.path)} alt='' loading='lazy' className='w-full h-full object-cover' />
-                : <video src={`${mediaUrl(m.path)}#t=0.1`} preload='metadata' muted playsInline className='w-full h-full object-cover' />}
+                ? <img src={thumbUrl(m) as string} alt='' loading='lazy' className='w-full h-full object-cover' />
+                : thumbUrl(m)
+                  ? <img src={thumbUrl(m) as string} alt='' loading='lazy' className='w-full h-full object-cover' />
+                  : <div className='w-full h-full bg-gray-800 flex items-center justify-center text-white text-xs'>▶ video</div>}
             </div>
             <button
               aria-label='Delete'

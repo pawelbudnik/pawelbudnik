@@ -1,5 +1,7 @@
 import type { ServerResponse } from 'http';
-import { Blogger, Entry, blogPath, dayPath, formatDate, formatTime, mediaUrl, rssPath } from './adventures';
+import {
+  Blogger, Entry, blogPath, dayPath, formatDate, formatTime, mediaUrl, rssPath, thumbUrl,
+} from './adventures';
 
 export const SITE = 'https://pawelbudnik.com';
 const MAX_ITEMS = 50;
@@ -23,7 +25,8 @@ const dayHtml = (e: Entry, dayUrl: string): string => {
     parts.push(`<h3>📍 ${html(p.name)}${time}</h3>`);
     if (p.story) parts.push(paragraphs(p.story));
     const images = p.media.filter((m) => m.type === 'image').slice(0, MAX_PHOTOS_PER_PLACE);
-    images.forEach((m) => parts.push(`<p><img src="${mediaUrl(m.path)}" alt="${html(m.caption || p.name)}" style="max-width:100%"/>${m.caption ? `<br/><em>${html(m.caption)}</em>` : ''}</p>`));
+    // Feed readers re-download feeds often: send thumbnails, linked to the full photo
+    images.forEach((m) => parts.push(`<p><a href="${mediaUrl(m.path)}"><img src="${thumbUrl(m)}" alt="${html(m.caption || p.name)}" style="max-width:100%"/></a>${m.caption ? `<br/><em>${html(m.caption)}</em>` : ''}</p>`));
     const more = p.media.length - images.length;
     if (more > 0) {
       parts.push(`<p><a href="${dayUrl}">+ ${more} more ${more === 1 ? 'photo/video' : 'photos/videos'} on the site</a></p>`);
@@ -45,7 +48,7 @@ export const buildFeed = (blogger: Blogger, entries: Entry[]): string => {
       <guid isPermaLink="true">${url}</guid>
       <pubDate>${pubDate}</pubDate>
       <description>${cdata(dayHtml(e, url))}</description>${firstImage ? `
-      <enclosure url="${xml(mediaUrl(firstImage.path))}" type="image/jpeg" length="0"/>` : ''}
+      <enclosure url="${xml(thumbUrl(firstImage) || mediaUrl(firstImage.path))}" type="image/jpeg" length="0"/>` : ''}
     </item>`;
   });
 

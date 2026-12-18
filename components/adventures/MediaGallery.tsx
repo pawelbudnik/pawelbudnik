@@ -2,7 +2,9 @@
 import { useCallback, useEffect, useState } from 'react';
 import { AiOutlineClose, AiOutlineLeft, AiOutlineRight } from 'react-icons/ai';
 import { BsPlayFill } from 'react-icons/bs';
-import { Comment, Media, formatTime, mediaUrl } from '../../utils/adventures';
+import {
+  Comment, Media, formatTime, mediaUrl, thumbUrl,
+} from '../../utils/adventures';
 import Comments from './Comments';
 
 interface Props {
@@ -60,20 +62,21 @@ const MediaGallery = ({ media, lat, lng, placeId, comments = [] }: Props): JSX.E
             onClick={() => setOpen(i)}
             className={`relative cursor-pointer overflow-hidden rounded-lg bg-gray-200 dark:bg-gray-800 ${single ? 'max-h-[480px]' : 'aspect-square'}`}
           >
-            {m.type === 'image' ? (
+            {/* Grids load small thumbnails; the full photo/video only loads when opened */}
+            {thumbUrl(m) ? (
               <img
-                src={mediaUrl(m.path)}
+                src={thumbUrl(m) as string}
                 alt={m.caption || ''}
                 loading='lazy'
-                className='w-full h-full object-cover hover:scale-105 ease-in duration-300'
+                className={`w-full h-full object-cover hover:scale-105 ease-in duration-300 ${single ? 'max-h-[480px]' : ''}`}
               />
             ) : (
-              <>
-                <video src={`${mediaUrl(m.path)}#t=0.1`} preload='metadata' muted playsInline className='w-full h-full object-cover' />
-                <div className='absolute inset-0 flex items-center justify-center bg-black/20'>
-                  <BsPlayFill className='text-white text-5xl drop-shadow-lg' />
-                </div>
-              </>
+              <div className={`w-full bg-gray-800 ${single ? 'aspect-video' : 'h-full'}`} />
+            )}
+            {m.type === 'video' && (
+              <div className='absolute inset-0 flex items-center justify-center bg-black/20 pointer-events-none'>
+                <BsPlayFill className='text-white text-5xl drop-shadow-lg' />
+              </div>
             )}
             {comments.some((c) => c.media_id === m.id && !c.parent_id) && (
               <span className='absolute bottom-1.5 right-1.5 text-xs bg-black/60 text-white rounded-full px-2 py-0.5'>
@@ -115,7 +118,16 @@ const MediaGallery = ({ media, lat, lng, placeId, comments = [] }: Props): JSX.E
             {current.type === 'image' ? (
               <img src={mediaUrl(current.path)} alt={current.caption || ''} className='max-w-[92vw] max-h-[75vh] object-contain' />
             ) : (
-              <video key={current.id} src={mediaUrl(current.path)} controls autoPlay playsInline className='max-w-[92vw] max-h-[75vh]' />
+              <video
+                key={current.id}
+                src={mediaUrl(current.path)}
+                poster={thumbUrl(current) || undefined}
+                controls
+                autoPlay
+                playsInline
+                preload='metadata'
+                className='max-w-[92vw] max-h-[75vh]'
+              />
             )}
             {(current.caption || current.taken_at) && (
               <figcaption className='text-gray-200 text-sm mt-3 text-center'>

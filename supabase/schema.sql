@@ -442,3 +442,9 @@ language sql stable security definer set search_path = public as $$
   limit 50;
 $$;
 grant execute on function public.replies_for(text) to anon, authenticated;
+
+-- ---------------------------------------------------------------------------
+-- Media files moved to Cloudflare R2 (media.pawelbudnik.com) on 2026-12-18,
+-- see infra/adventures-media. thumb_path: small JPEG for grids / video poster.
+-- ---------------------------------------------------------------------------
+alter table public.media add column if not exists thumb_path text;

@@ -1,0 +1,16 @@
+# Photos/videos for pawelbudnik.com/adventures, served from Cloudflare R2 (no egress fees).
+# Deploy: npx wrangler deploy  (from this folder)
+name = "adventures-media"
+main = "worker.mjs"
+compatibility_date = "2026-11-01"
+workers_dev = false
+routes = [{ pattern = "media.pawelbudnik.com", custom_domain = true }]
+
+[[r2_buckets]]
+binding = "MEDIA"
+bucket_name = "adventures-media"
+
+[vars]
+SUPABASE_URL = "https://hblraacompagctptjsvk.supabase.co"
+# Public (anon) key: only used to ask Supabase who an upload token belongs to.
+SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhibHJhYWNvbXBhZ2N0cHRqc3ZrIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY2MzMzMDAsImV4cCI6MjExMjIwOTMwMH0.gk8XS29N_3KrOw-d9ZvVLvq0a0dgPADxBn9-4N5g5Vk"
