@@ -7,6 +7,7 @@ import DayEditor from '../components/adventures/admin/DayEditor';
 import ShareInbox from '../components/adventures/admin/ShareInbox';
 import LocationPanel, { sharedAgo } from '../components/adventures/admin/LocationPanel';
 import InvitesPanel from '../components/adventures/admin/InvitesPanel';
+import BulkUpload from '../components/adventures/admin/BulkUpload';
 import CommentsInbox, { countOpenComments } from '../components/adventures/admin/CommentsInbox';
 import useLocationSharing from '../hooks/useLocationSharing';
 import { getSupabase, isSupabaseConfigured } from '../utils/supabase';
@@ -14,7 +15,7 @@ import {
   Blogger, blogPath, formatDate, todayISO,
 } from '../utils/adventures';
 
-type View = 'days' | 'comments' | 'location' | 'invites';
+type View = 'days' | 'upload' | 'comments' | 'location' | 'invites';
 
 interface DaySummary {
   date: string;
@@ -225,6 +226,7 @@ const Admin = (): JSX.Element => {
           )}
           <div className='flex flex-wrap gap-2 mb-6'>
             {tab('days', 'Days')}
+            {tab('upload', '⬆️ Upload')}
             {tab('comments', '💬 Comments', openComments)}
             {tab('location', '📍 My location')}
             {isAdmin && tab('invites', '✉️ Invites')}
@@ -243,6 +245,7 @@ const Admin = (): JSX.Element => {
             </div>
           )}
           {view === 'days' && <DayEditor key={`${date}-${refreshKey}`} date={date} handle={blogger.handle} onChanged={loadDays} />}
+          {view === 'upload' && <BulkUpload onDone={(d) => { if (d) setDate(d); loadDays(); }} />}
           {view === 'comments' && <CommentsInbox blogger={blogger} onCountChange={setOpenComments} />}
           {view === 'location' && <LocationPanel sharing={sharing} handle={blogger.handle} displayName={blogger.display_name} />}
           {view === 'invites' && isAdmin && <InvitesPanel />}

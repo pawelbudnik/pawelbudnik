@@ -448,3 +448,15 @@ grant execute on function public.replies_for(text) to anon, authenticated;
 -- see infra/adventures-media. thumb_path: small JPEG for grids / video poster.
 -- ---------------------------------------------------------------------------
 alter table public.media add column if not exists thumb_path text;
+
+-- ---------------------------------------------------------------------------
+-- Contact form rate limiting (added 2026-12-21). Written only by the server
+-- (/api/contact, service role); no policies, so nobody else can read it.
+-- ---------------------------------------------------------------------------
+create table if not exists public.contact_log (
+  id          bigint generated always as identity primary key,
+  ip_hash     text not null,
+  created_at  timestamptz not null default now()
+);
+create index if not exists contact_log_created_idx on public.contact_log (created_at);
+alter table public.contact_log enable row level security;

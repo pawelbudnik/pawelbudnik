@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import React, { useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { HiOutlineChevronDoubleUp } from 'react-icons/hi';
 import LinkedinIcon from './media_icons/LinkedinIcon';
 import GithubIcon from './media_icons/GithubIcon';
@@ -9,22 +9,41 @@ import emailjs from 'emailjs-com';
 import Image from 'next/image';
 
 const Contact = (): JSX.Element => {
-  const form = useRef();
+  const form = useRef<HTMLFormElement>(null);
   const serviceId = process.env.NEXT_PUBLIC_SERVICE_ID;
   const templateId = process.env.NEXT_PUBLIC_TEMPLATE_ID;
   const publicKey = process.env.NEXT_PUBLIC_KEY;
+  const [token, setToken] = useState('');
+  const [sending, setSending] = useState(false);
 
-  const sendEmail = (e: { preventDefault: () => void; }) => {
+  // A signed "form shown at" token: the server rejects instant (bot) submissions
+  const fetchToken = () => fetch('/api/contact/').then((r) => r.json()).then((d) => setToken(d.token || '')).catch(() => undefined);
+  useEffect(() => { fetchToken(); }, []);
+
+  const sendEmail = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-
-    emailjs.sendForm(serviceId, templateId, form.current, publicKey)
-      .then((result) => {
-          alert('Message sent Successfully!');
-          console.log(result.text);
-      }, (error) => {
-          alert('Message could not be sent :(');
-          console.log(error.text);
+    if (!form.current || sending) return;
+    setSending(true);
+    const data = Object.fromEntries(new FormData(form.current).entries());
+    try {
+      const r = await fetch('/api/contact/', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...data, token }),
       });
+      const result = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(result.error || 'Message could not be sent :(');
+      if (result.fallback && serviceId && templateId && publicKey) {
+        await emailjs.sendForm(serviceId, templateId, form.current, publicKey);
+      }
+      alert('Message sent Successfully!');
+      form.current.reset();
+    } catch (err) {
+      alert((err as Error).message || 'Message could not be sent :(');
+    } finally {
+      setSending(false);
+      fetchToken();
+    }
   };
   
   return (
@@ -89,7 +108,11 @@ const Contact = (): JSX.Element => {
                     <label className='uppercase text-sm py-2 dark:text-gray-300'>Message</label>
                     <textarea className='border-2 rounded-lg p-3 border-gray-300' rows={10} name='message'></textarea>
                   </div>
-                  <button type='submit' className='w-full p-4 text-gray-100 mt-4 dark:shadow-gray-700 bg-blue-500 hover:bg-blue-600 transition-colors duration-100 ease-in-out'>Send Message</button>
+                  {/* Hidden from people; bots fill it in */}
+                  <div aria-hidden='true' style={{ position: 'absolute', left: '-10000px', width: 1, height: 1, overflow: 'hidden' }}>
+                    <label>Website<input type='text' name='website' tabIndex={-1} autoComplete='off' /></label>
+                  </div>
+                  <button type='submit' disabled={sending} className='w-full p-4 disabled:opacity-60 text-gray-100 mt-4 dark:shadow-gray-700 bg-blue-500 hover:bg-blue-600 transition-colors duration-100 ease-in-out'>{sending ? 'Sending…' : 'Send Message'}</button>
                 </form>
               </div>
             </div>
