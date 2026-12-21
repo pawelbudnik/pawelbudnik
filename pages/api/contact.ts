@@ -12,10 +12,10 @@ import { createClient } from '@supabase/supabase-js';
  * between 4 s and 2 h old (bots post instantly or replay), max 3 messages per
  * IP per hour and 20 per day site-wide, and no link-stuffed messages.
  *
- * With EMAILJS_PRIVATE_KEY set (and "Use Private Key" on in EmailJS), the
- * browser can no longer call EmailJS directly, so only this route can send.
- * Without it, the route answers { fallback: true } after the checks pass and
- * the page sends from the browser as before.
+ * With EMAILJS_PRIVATE_KEY set and EmailJS's API setting on "Server-side",
+ * the browser can no longer call EmailJS directly, so only this route can send.
+ * While EmailJS still refuses server calls ("Client-side"), the route answers
+ * { fallback: true } after the checks pass and the page sends from the browser.
  */
 const MIN_AGE_MS = 4000;
 const MAX_AGE_MS = 2 * 60 * 60 * 1000;
@@ -140,8 +140,8 @@ const handler = async (req: NextApiRequest, res: NextApiResponse): Promise<void>
   }).catch(() => null);
 
   if (r?.ok) { res.status(200).json({ ok: true }); return; }
-  // EmailJS blocks server calls until "non-browser applications" is allowed: let the page send itself
-  if (!privateKey) { res.status(200).json({ ok: true, fallback: true }); return; }
+  // EmailJS refuses server calls while its API setting is "Client-side": the checks passed, so let the page send itself
+  if (r && (r.status === 403 || r.status === 401)) { res.status(200).json({ ok: true, fallback: true }); return; }
   res.status(502).json({ error: 'Message could not be sent. Please try again later.' });
 };
 
