@@ -460,3 +460,7 @@ create table if not exists public.contact_log (
 );
 create index if not exists contact_log_created_idx on public.contact_log (created_at);
 alter table public.contact_log enable row level security;
+
+-- Duplicate detection (added 2026-12-22): SHA-256 of the original file
+alter table public.media add column if not exists fingerprint text;
+create index if not exists media_fingerprint_idx on public.media (fingerprint) where fingerprint is not null;

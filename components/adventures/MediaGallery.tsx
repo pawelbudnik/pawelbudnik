@@ -85,7 +85,7 @@ const MediaGallery = ({ media, lat, lng, placeId, comments = [] }: Props): JSX.E
                 src={thumbUrl(m) as string}
                 alt={m.caption || ''}
                 loading='lazy'
-                className={`w-full h-full object-cover hover:scale-105 ease-in duration-300 ${single ? 'max-h-[480px]' : ''}`}
+                className={`w-full h-full object-contain hover:scale-105 ease-in duration-300 ${single ? 'max-h-[480px]' : ''}`}
               />
             ) : (
               <div className={`w-full bg-gray-800 ${single ? 'aspect-video' : 'h-full'}`} />

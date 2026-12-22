@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Place, dateInZone, distanceM, formatDate, formatTime, timeZoneAt } from '../../../utils/adventures';
 import { SAME_PLACE_LIMIT_METRES, UploadItem, suggestPlace } from '../../../utils/dayUpload';
 import { PreparedMedia, prepareMedia } from '../../../utils/media';
+import { DuplicateReason, duplicateLabel, findDuplicates } from '../../../utils/duplicates';
 
 interface Props {
   files: File[];
@@ -22,6 +23,7 @@ interface Row {
   tone: 'match' | 'neutral' | 'warn';
   checked: boolean;
   disabled: boolean;
+  duplicate?: DuplicateReason | null;
 }
 
 const km = (m: number) => (m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(m < 10000 ? 1 : 0)} km`);
@@ -72,6 +74,7 @@ const MediaReview = ({ files, date, places, target, onCancel, onConfirm }: Props
   useEffect(() => {
     let cancelled = false;
     const urls: string[] = [];
+    const preparedList: (PreparedMedia | null)[] = files.map(() => null);
     (async () => {
       for (let i = 0; i < files.length; i += 1) {
         if (cancelled) return;
@@ -81,14 +84,20 @@ const MediaReview = ({ files, date, places, target, onCancel, onConfirm }: Props
           const prepared = await prepareMedia(file);
           const thumb = URL.createObjectURL(prepared.type === 'image' ? prepared.blob : file);
           urls.push(thumb);
+          preparedList[i] = prepared;
           row = { prepared, thumb, error: null, ...describe(prepared, date, places, target) };
         } catch (e) {
           row = { error: (e as Error).message, note: (e as Error).message, tone: 'warn', checked: false, disabled: true };
         }
         if (cancelled) return;
         setRows((prev) => prev.map((r, j) => (j === i ? { ...r, ...row } : r)));
-        setRead(i + 1);
+        if (i < files.length - 1) setRead(i + 1);
       }
+      // Duplicates of what's already uploaded (or queued, or picked twice) start unticked
+      const dups = await findDuplicates(preparedList).catch(() => preparedList.map(() => null));
+      if (cancelled) return;
+      setRows((prev) => prev.map((r, j) => (dups[j] ? { ...r, duplicate: dups[j], checked: false } : r)));
+      setRead(files.length);
     })();
     return () => {
       cancelled = true;
@@ -97,7 +106,8 @@ const MediaReview = ({ files, date, places, target, onCancel, onConfirm }: Props
   }, [files, date, places, target]);
 
   const chosen = useMemo(() => rows.filter((r) => r.checked && r.prepared), [rows]);
-  const matching = rows.filter((r) => r.tone === 'match').length;
+  const matching = rows.filter((r) => r.tone === 'match' && !r.duplicate).length;
+  const duplicates = rows.filter((r) => r.duplicate).length;
   const reading = read < files.length;
 
   const toggle = (i: number) => setRows((prev) => prev.map((r, j) => (j === i && !r.disabled ? { ...r, checked: !r.checked } : r)));
@@ -117,10 +127,21 @@ const MediaReview = ({ files, date, places, target, onCancel, onConfirm }: Props
                 ? `${matching} of ${files.length} were taken at this place and are ticked. Tick others to add them here anyway.`
                 : 'Each file goes to the place where it was taken. Files from other days are not ticked.'}
           </p>
+          {!reading && duplicates > 0 && (
+            <p className='text-xs mt-2 rounded-lg bg-amber-100 dark:bg-amber-900/40 text-amber-800 dark:text-amber-200 px-3 py-2'>
+              ⚠️ {duplicates} {duplicates === 1 ? 'file is a duplicate' : 'files are duplicates'} of photos/videos you already have.
+              {' '}They&#39;re not ticked; tick them to upload anyway.
+            </p>
+          )}
           {!reading && (
-            <p className='text-xs mt-2 flex gap-4'>
+            <p className='text-xs mt-2 flex flex-wrap gap-x-4 gap-y-1'>
               <span className='text-[#0071C5] cursor-pointer hover:underline' onClick={() => setAll(() => true)}>Select all</span>
-              <span className='text-[#0071C5] cursor-pointer hover:underline' onClick={() => setAll((r) => r.tone === 'match')}>Only matching</span>
+              <span className='text-[#0071C5] cursor-pointer hover:underline' onClick={() => setAll((r) => r.tone === 'match' && !r.duplicate)}>Only matching</span>
+              {duplicates > 0 && (
+                <span className='text-[#0071C5] cursor-pointer hover:underline' onClick={() => setRows((prev) => prev.map((r) => (r.duplicate ? { ...r, checked: false } : r)))}>
+                  Skip duplicates
+                </span>
+              )}
               <span className='text-[#0071C5] cursor-pointer hover:underline' onClick={() => setAll(() => false)}>None</span>
             </p>
           )}
@@ -132,11 +153,12 @@ const MediaReview = ({ files, date, places, target, onCancel, onConfirm }: Props
               <input type='checkbox' checked={r.checked} disabled={r.disabled} readOnly className='shrink-0' />
               <div className='w-14 h-14 shrink-0 rounded-lg overflow-hidden bg-gray-200 dark:bg-gray-900'>
                 {r.thumb && (r.prepared?.type === 'video'
-                  ? <video src={`${r.thumb}#t=0.1`} muted playsInline preload='metadata' className='w-full h-full object-cover' />
-                  : <img src={r.thumb} alt='' className='w-full h-full object-cover' />)}
+                  ? <video src={`${r.thumb}#t=0.1`} muted playsInline preload='metadata' className='w-full h-full object-contain' />
+                  : <img src={r.thumb} alt='' className='w-full h-full object-contain' />)}
               </div>
               <div className='min-w-0 flex-1'>
                 <p className='text-sm truncate dark:text-gray-200'>{r.file.name}</p>
+                {r.duplicate && <p className='text-xs font-semibold text-amber-700 dark:text-amber-400'>⚠️ {duplicateLabel(r.duplicate)}</p>}
                 <p className={`text-xs ${r.tone === 'match' ? 'text-green-700 dark:text-green-400' : r.tone === 'warn' ? 'text-amber-700 dark:text-amber-400' : 'text-gray-500 dark:text-gray-400'}`}>
                   {r.note}
                 </p>

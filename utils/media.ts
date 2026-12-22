@@ -7,6 +7,7 @@ import { readVideoMeta } from './videoMeta';
 export interface PreparedMedia {
   blob: Blob;
   thumb: Blob | null; // ~640px JPEG shown in grids (a frame for videos)
+  fingerprint: string | null; // SHA-256 of the original file, to spot duplicates
   type: MediaType;
   ext: string;
   width: number | null;
@@ -92,7 +93,22 @@ const videoSize = (file: File): Promise<{ width: number | null; height: number |
     v.src = url;
   });
 
+/** SHA-256 of the original file (hex); null when the browser can't hash it. */
+const fingerprintOf = async (file: File): Promise<string | null> => {
+  try {
+    const digest = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
+    return Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, '0')).join('');
+  } catch {
+    return null;
+  }
+};
+
 export const prepareMedia = async (file: File): Promise<PreparedMedia> => {
+  const prepared = await prepareMediaInner(file);
+  return { ...prepared, fingerprint: await fingerprintOf(file) };
+};
+
+const prepareMediaInner = async (file: File): Promise<Omit<PreparedMedia, 'fingerprint'>> => {
   if (file.type.startsWith('video/')) {
     if (file.size > MAX_VIDEO_BYTES) {
       throw new Error(`${file.name} is ${(file.size / 1048576).toFixed(0)} MB; the limit is 50 MB. Trim or compress it first.`);
@@ -119,61 +135,11 @@ export const prepareMedia = async (file: File): Promise<PreparedMedia> => {
   return { ...resized, type: 'image', ext: 'jpg', ...exif };
 };
 
-/** PUT a blob into storage with upload progress (supabase-js has no progress callback). */
-const xhrUpload = (url: string, blob: Blob, headers: Record<string, string>, onProgress?: (loaded: number, total: number) => void) =>
-  new Promise<void>((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open('PUT', url);
-    Object.entries(headers).forEach(([k, v]) => xhr.setRequestHeader(k, v));
-    xhr.upload.onprogress = (e) => onProgress?.(e.loaded, e.lengthComputable ? e.total : blob.size);
-    xhr.onload = () => {
-      if (xhr.status >= 200 && xhr.status < 300) { resolve(); return; }
-      let msg = `upload failed (HTTP ${xhr.status})`;
-      if (xhr.status === 401) msg = 'you are signed out. Sign in again and retry.';
-      else if (xhr.status === 413) msg = 'the file is too large.';
-      else if (xhr.responseText && xhr.responseText.length < 200) msg = `upload failed: ${xhr.responseText}`;
-      reject(new Error(msg));
-    };
-    xhr.onerror = () => reject(new Error('upload failed: network error. Check your connection and try again.'));
-    xhr.send(blob);
-  });
-
 const authToken = async (): Promise<string> => {
   const { data } = await getSupabase().auth.getSession();
   const token = data.session?.access_token;
   if (!token) throw new Error('you are signed out. Sign in again and retry.');
   return token;
-};
-
-/**
- * Upload a prepared photo/video (and its thumbnail) to the media service.
- * Each blogger writes into a folder named after their user id (checked by the service).
- */
-export const uploadToStorage = async (
-  prepared: PreparedMedia,
-  date: string,
-  onProgress?: (loaded: number, total: number) => void,
-): Promise<{ path: string; thumbPath: string | null }> => {
-  const id = typeof crypto !== 'undefined' && 'randomUUID' in crypto
-    ? crypto.randomUUID()
-    : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-  const { data } = await getSupabase().auth.getSession();
-  if (!data.session) throw new Error('you are signed out. Sign in again and retry.');
-  const base = `${data.session.user.id}/${date}/${id}`;
-  const path = `${base}.${prepared.ext}`;
-  const token = await authToken();
-  const contentType = prepared.blob.type || (prepared.type === 'video' ? 'video/mp4' : 'image/jpeg');
-  await xhrUpload(mediaUrl(path), prepared.blob, { Authorization: `Bearer ${token}`, 'Content-Type': contentType }, onProgress);
-  let thumbPath: string | null = null;
-  if (prepared.thumb) {
-    try {
-      thumbPath = `${base}.thumb.jpg`;
-      await xhrUpload(mediaUrl(thumbPath), prepared.thumb, { Authorization: `Bearer ${token}`, 'Content-Type': 'image/jpeg' });
-    } catch {
-      thumbPath = null; // the full file is up; grids fall back to it
-    }
-  }
-  return { path, thumbPath };
 };
 
 /** Delete files from the media service (ignores ones that are already gone). */

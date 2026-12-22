@@ -147,7 +147,7 @@ const CommentsInbox = ({ blogger, onCountChange }: Props): JSX.Element => {
               {c.media && (
                 <a href={link} target='_blank' rel='noreferrer' className='shrink-0'>
                   {thumbUrl(c.media)
-                    ? <img src={thumbUrl(c.media) as string} alt='' className='w-16 h-16 object-cover rounded-lg' />
+                    ? <img src={thumbUrl(c.media) as string} alt='' className='w-16 h-16 object-contain rounded-lg bg-gray-200 dark:bg-gray-900' />
                     : <div className='w-16 h-16 rounded-lg bg-gray-800 text-white text-xs flex items-center justify-center'>▶</div>}
                 </a>
               )}

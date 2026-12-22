@@ -8,6 +8,8 @@ import ShareInbox from '../components/adventures/admin/ShareInbox';
 import LocationPanel, { sharedAgo } from '../components/adventures/admin/LocationPanel';
 import InvitesPanel from '../components/adventures/admin/InvitesPanel';
 import BulkUpload from '../components/adventures/admin/BulkUpload';
+import UploadQueueBar from '../components/adventures/admin/UploadQueueBar';
+import { onUploaded } from '../utils/uploadQueue';
 import CommentsInbox, { countOpenComments } from '../components/adventures/admin/CommentsInbox';
 import useLocationSharing from '../hooks/useLocationSharing';
 import { getSupabase, isSupabaseConfigured } from '../utils/supabase';
@@ -121,6 +123,7 @@ const Admin = (): JSX.Element => {
   }, [userId]);
 
   useEffect(() => { if (blogger) loadDays(); }, [blogger, loadDays]);
+  useEffect(() => onUploaded(() => loadDays()), [loadDays]);
 
   // Badge on the Comments tab; refreshed when switching tabs or days
   useEffect(() => {
@@ -212,6 +215,7 @@ const Admin = (): JSX.Element => {
           </span>
         </aside>
         <main className='min-w-0'>
+          <UploadQueueBar />
           <ShareInbox onDone={(d) => { onSharedDone(d); loadDays(); }} />
           {installPrompt && (
             <div className='rounded-xl bg-[#0071C5]/10 p-3 mb-6 text-sm flex items-center justify-between gap-3 dark:text-gray-200'>

@@ -5,6 +5,12 @@
  *   PUT      /<key>   upload; needs "Authorization: Bearer <Supabase access token>"
  *   DELETE   /<key>   delete; same auth
  *
+ * Resumable uploads for big files on bad connections (R2 multipart, 5 MiB parts):
+ *   POST   /<key>?uploads                        → { uploadId }
+ *   PUT    /<key>?uploadId=…&partNumber=N        → { partNumber, etag }
+ *   POST   /<key>?uploadId=…   { parts: [...] }  → completes the file
+ *   DELETE /<key>?uploadId=…                     → abandons it
+ *
  * Bloggers may only write inside "<their user id>/…"; admins may also manage
  * the older keys of the original blog.
  */
@@ -24,13 +30,17 @@ const cors = (req) => {
   const h = { Vary: 'Origin' };
   if (origin && ALLOWED_ORIGINS.has(origin)) {
     h['Access-Control-Allow-Origin'] = origin;
-    h['Access-Control-Allow-Methods'] = 'GET, HEAD, PUT, DELETE, OPTIONS';
+    h['Access-Control-Allow-Methods'] = 'GET, HEAD, PUT, POST, DELETE, OPTIONS';
     h['Access-Control-Allow-Headers'] = 'Authorization, Content-Type, Range';
     h['Access-Control-Expose-Headers'] = 'Content-Length, Content-Range, Accept-Ranges, ETag';
     h['Access-Control-Max-Age'] = '86400';
   }
   return h;
 };
+
+const json = (body, status, req) => new Response(JSON.stringify(body), {
+  status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...cors(req) },
+});
 
 const text = (body, status, req) => new Response(body, {
   status, headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', ...cors(req) },
@@ -108,10 +118,45 @@ export default {
     try {
       if (req.method === 'GET' || req.method === 'HEAD') return await serve(req, env, key, ctx);
 
-      if (req.method === 'PUT' || req.method === 'DELETE') {
+      if (req.method === 'PUT' || req.method === 'DELETE' || req.method === 'POST') {
         const who = await whoIs(req, env);
         if (!who) return text('Sign in again', 401, req);
         if (!mayWrite(who, key)) return text('Not allowed', 403, req);
+
+        // ---- resumable (multipart) uploads ----
+        const uploadId = url.searchParams.get('uploadId');
+        if (req.method === 'POST' && url.searchParams.has('uploads')) {
+          if (await env.MEDIA.head(key)) return text('Already exists', 409, req);
+          const mpu = await env.MEDIA.createMultipartUpload(key, {
+            httpMetadata: { contentType: req.headers.get('content-type') || 'application/octet-stream', cacheControl: IMMUTABLE },
+          });
+          return json({ uploadId: mpu.uploadId }, 200, req);
+        }
+        if (uploadId) {
+          const mpu = env.MEDIA.resumeMultipartUpload(key, uploadId);
+          try {
+            if (req.method === 'PUT') {
+              const partNumber = Number(url.searchParams.get('partNumber'));
+              if (!Number.isInteger(partNumber) || partNumber < 1 || partNumber > 1000) return text('Bad part', 400, req);
+              const size = Number(req.headers.get('content-length') || 0);
+              if (!size || size > 10 * 1024 * 1024) return text('Bad part size', 400, req);
+              const part = await mpu.uploadPart(partNumber, req.body);
+              return json({ partNumber: part.partNumber, etag: part.etag }, 200, req);
+            }
+            if (req.method === 'POST') {
+              const { parts } = await req.json();
+              if (!Array.isArray(parts) || !parts.length) return text('No parts', 400, req);
+              await mpu.complete(parts);
+              return text('Stored', 201, req);
+            }
+            await mpu.abort();
+            return text('Aborted', 200, req);
+          } catch (e) {
+            // Unknown or expired upload id: the client starts over
+            return text(`Upload session lost: ${e.message || e}`, 410, req);
+          }
+        }
+        if (req.method === 'POST') return text('Method not allowed', 405, req);
 
         if (req.method === 'DELETE') {
           await env.MEDIA.delete(key);

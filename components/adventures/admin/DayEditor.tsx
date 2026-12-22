@@ -3,11 +3,9 @@ import Link from 'next/link';
 import {
   Comment, Entry, Media, Place, dayPath, distanceM, fetchEntryByDate, formatDate, myUserId,
 } from '../../../utils/adventures';
-import {
-  UploadItem, UploadProgress, insertPlace, sortPlacesByTime, uploadFilesToDate,
-} from '../../../utils/dayUpload';
+import { UploadItem, insertPlace, sortPlacesByTime } from '../../../utils/dayUpload';
+import { enqueue, onUploaded } from '../../../utils/uploadQueue';
 import MediaReview from './MediaReview';
-import UploadStatusBar from './UploadStatusBar';
 import { getSupabase } from '../../../utils/supabase';
 import { deleteFromStorage } from '../../../utils/media';
 import { reverseGeocode } from '../../../utils/geocode';
@@ -31,7 +29,6 @@ const DayEditor = ({ date, handle, onChanged }: Props): JSX.Element => {
   const [errors, setErrors] = useState<string[]>([]);
   const [dayVisits, setDayVisits] = useState<TimelineVisit[]>([]);
   const [review, setReview] = useState<{ files: File[]; target: Place | null; places: Place[] } | null>(null);
-  const [progress, setProgress] = useState<UploadProgress | null>(null);
   const [photoPrompt, setPhotoPrompt] = useState(false);
   const dayUpload = useRef<HTMLInputElement>(null);
 
@@ -47,6 +44,11 @@ const DayEditor = ({ date, handle, onChanged }: Props): JSX.Element => {
     setStatus(null);
     reload().catch((e) => setErrors([e.message])).finally(() => setLoading(false));
   }, [reload]);
+
+  // Files finishing in the upload queue (possibly much later): refresh this day
+  useEffect(() => onUploaded((d) => {
+    if (d === date) reload().catch(() => undefined);
+  }), [date, reload]);
 
   /** Wrap an action: lock the UI, show status, collect errors, reload afterwards. */
   const run = async (label: string, fn: () => Promise<void>) => {
@@ -116,14 +118,14 @@ const DayEditor = ({ date, handle, onChanged }: Props): JSX.Element => {
     setReview({ files, target, places: entry?.places || [] });
   };
 
-  const confirmUpload = (items: UploadItem[]) => {
+  /** Confirmed files go into the upload queue, which copes with bad connections. */
+  const confirmUpload = async (items: UploadItem[]) => {
     const target = review?.target || null;
     setReview(null);
-    run('Uploading…', async () => {
-      const failures = await uploadFilesToDate(date, items, target, (p) => setProgress(p.phase === 'done' ? null : p));
-      setProgress(null);
-      if (failures.length) throw new Error(failures.join('\n'));
-    });
+    await enqueue(items.filter((i) => i.prepared).map((i) => ({
+      date, fileName: i.file.name, prepared: i.prepared as NonNullable<UploadItem['prepared']>, targetPlaceId: target?.id || null,
+    })));
+    setStatus(`${items.length} ${items.length === 1 ? 'file' : 'files'} queued for upload`);
   };
 
   const updateMedia = (m: Media, fields: Partial<Pick<Media, 'caption'>>) =>
@@ -192,7 +194,6 @@ const DayEditor = ({ date, handle, onChanged }: Props): JSX.Element => {
           onConfirm={confirmUpload}
         />
       )}
-      <UploadStatusBar progress={progress} />
       <div className='flex items-center justify-between gap-4 flex-wrap'>
         <div>
           <h2 className='text-2xl sm:text-3xl dark:text-gray-200'>{formatDate(date)}</h2>

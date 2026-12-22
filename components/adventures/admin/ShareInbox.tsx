@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { dateInZone, formatDate, timeZoneAt, todayISO } from '../../../utils/adventures';
-import { uploadFilesToDate, UploadItem, UploadProgress } from '../../../utils/dayUpload';
-import { prepareMedia } from '../../../utils/media';
+import { PreparedMedia, prepareMedia } from '../../../utils/media';
+import { enqueue } from '../../../utils/uploadQueue';
+import { findDuplicates } from '../../../utils/duplicates';
 import { isTimelineFile, readInbox, removeFromInbox } from '../../../utils/shareInbox';
 import { loadStoredVisits, mergeVisits, parseTimeline, storeVisits } from '../../../utils/timeline';
-import UploadStatusBar from './UploadStatusBar';
 
 interface Props {
   /** Called when processing is finished, with the newest day that received photos/videos (if any). */
@@ -18,7 +18,7 @@ const ShareInbox = ({ onDone }: Props): JSX.Element | null => {
   const [status, setStatus] = useState<string | null>(null);
   const [report, setReport] = useState<string[]>([]);
   const [errors, setErrors] = useState<string[]>([]);
-  const [progress, setProgress] = useState<UploadProgress | null>(null);
+  const [held, setHeld] = useState<{ date: string; fileName: string; prepared: PreparedMedia }[]>([]);
   const started = useRef(false);
 
   useEffect(() => {
@@ -53,9 +53,9 @@ const ShareInbox = ({ onDone }: Props): JSX.Element | null => {
         else if (!failed.length) done.push('Timeline: already up to date');
       }
 
-      // 2. Photos / videos, grouped by the day they were taken
+      // 2. Photos / videos: to the day they were taken, through the upload queue
       const mediaItems = items.filter((i) => isMedia(i.file));
-      const byDate = new Map<string, (UploadItem & { key: IDBValidKey })[]>();
+      const ready: { date: string; fileName: string; prepared: PreparedMedia }[] = [];
       for (let i = 0; i < mediaItems.length; i += 1) {
         const { file, key } = mediaItems[i];
         setStatus(`Reading ${i + 1} of ${mediaItems.length}…`);
@@ -64,32 +64,25 @@ const ShareInbox = ({ onDone }: Props): JSX.Element | null => {
           // The day it was taken, in the time zone where it was taken
           const tz = prepared.lat !== null && prepared.lng !== null ? timeZoneAt(prepared.lat, prepared.lng) : undefined;
           const date = prepared.takenAt ? dateInZone(prepared.takenAt, tz) : todayISO();
-          if (!byDate.has(date)) byDate.set(date, []);
-          byDate.get(date)?.push({ file, prepared, key });
+          ready.push({ date, fileName: file.name || 'file', prepared });
         } catch (e) {
           failed.push((e as Error).message);
-          handled.push(key);
         }
+        handled.push(key);
       }
 
-      const dates = Array.from(byDate.keys()).sort();
-      let uploaded = 0;
-      for (const date of dates) {
-        const group = byDate.get(date) || [];
-        setStatus(`Uploading to ${formatDate(date)}…`);
-        const offset = uploaded;
-        const failures = await uploadFilesToDate(date, group, null, (p) => setProgress(p.phase === 'done' ? null : {
-          ...p,
-          index: offset + Math.min(p.index, group.length - 1),
-          total: mediaItems.length,
-          overall: (offset + p.overall * group.length) / mediaItems.length,
-        }));
-        setProgress(null);
-        uploaded += group.length;
-        failed.push(...failures);
-        const ok = group.length - failures.length;
-        if (ok) done.push(`${ok} ${ok === 1 ? 'file' : 'files'} added to ${formatDate(date)}`);
-        handled.push(...group.map((g) => g.key));
+      let dates: string[] = [];
+      if (ready.length) {
+        setStatus('Checking for duplicates…');
+        const reasons = await findDuplicates(ready.map((r) => r.prepared)).catch(() => ready.map(() => null));
+        const fresh = ready.filter((_, i) => !reasons[i]);
+        const dups = ready.filter((_, i) => reasons[i]);
+        await enqueue(fresh);
+        dates = Array.from(new Set(fresh.map((r) => r.date))).sort();
+        if (fresh.length) {
+          done.push(`${fresh.length} ${fresh.length === 1 ? 'file' : 'files'} queued for ${dates.map((d) => formatDate(d).replace(/^\w+, /, '')).join(', ')}`);
+        }
+        setHeld(dups);
       }
 
       await removeFromInbox(handled);
@@ -103,21 +96,35 @@ const ShareInbox = ({ onDone }: Props): JSX.Element | null => {
     });
   }, [onDone]);
 
-  if (!status && !report.length && !errors.length) return null;
-  const bar = <UploadStatusBar progress={progress} />;
+  if (!status && !report.length && !errors.length && !held.length) return null;
 
   return (
     <div className='rounded-xl bg-white dark:bg-gray-800 shadow-lg shadow-gray-300 dark:shadow-none p-4 mb-6 text-sm'>
-      {bar}
       <div className='flex justify-between items-start gap-4'>
         <div>
           <p className='font-bold dark:text-gray-200'>Shared to Adventures</p>
           {status && <p className='text-[#0071C5] mt-1'>{status} Keep this screen open.</p>}
           {report.map((r) => <p key={r} className='text-gray-700 dark:text-gray-300 mt-1'>✓ {r}</p>)}
           {errors.map((e) => <p key={e} className='text-red-600 mt-1'>✗ {e}</p>)}
+          {held.length > 0 && (
+            <div className='mt-2 rounded-lg bg-amber-100 dark:bg-amber-900/40 text-amber-900 dark:text-amber-200 px-3 py-2'>
+              <p>⚠️ Skipped {held.length} {held.length === 1 ? 'duplicate' : 'duplicates'} you already have: {held.slice(0, 3).map((h) => h.fileName).join(', ')}{held.length > 3 ? '…' : ''}</p>
+              <span
+                className='text-[#0071C5] cursor-pointer hover:underline'
+                onClick={async () => {
+                  const list = held;
+                  setHeld([]);
+                  await enqueue(list);
+                  setReport((r) => [...r, `${list.length} ${list.length === 1 ? 'duplicate' : 'duplicates'} queued anyway`]);
+                }}
+              >
+                Upload them anyway
+              </span>
+            </div>
+          )}
         </div>
         {!status && (
-          <span className='text-gray-400 cursor-pointer hover:text-gray-600' onClick={() => { setReport([]); setErrors([]); }}>✕</span>
+          <span className='text-gray-400 cursor-pointer hover:text-gray-600' onClick={() => { setReport([]); setErrors([]); setHeld([]); }}>✕</span>
         )}
       </div>
     </div>

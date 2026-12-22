@@ -79,9 +79,9 @@ const PlaceEditor = ({
           <div key={m.id} className='relative group'>
             <div className='aspect-square rounded-lg overflow-hidden bg-gray-200 dark:bg-gray-900'>
               {m.type === 'image'
-                ? <img src={thumbUrl(m) as string} alt='' loading='lazy' className='w-full h-full object-cover' />
+                ? <img src={thumbUrl(m) as string} alt='' loading='lazy' className='w-full h-full object-contain' />
                 : thumbUrl(m)
-                  ? <img src={thumbUrl(m) as string} alt='' loading='lazy' className='w-full h-full object-cover' />
+                  ? <img src={thumbUrl(m) as string} alt='' loading='lazy' className='w-full h-full object-contain' />
                   : <div className='w-full h-full bg-gray-800 flex items-center justify-center text-white text-xs'>▶ video</div>}
             </div>
             <button
