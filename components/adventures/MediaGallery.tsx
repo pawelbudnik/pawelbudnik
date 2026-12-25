@@ -74,10 +74,9 @@ const MediaGallery = ({ media, lat, lng, placeId, comments = [] }: Props): JSX.E
     <>
       <div className={`grid gap-2 ${single ? 'grid-cols-1' : 'grid-cols-2 sm:grid-cols-3'}`}>
         {media.map((m, i) => (
+          <div key={m.id} className='min-w-0 cursor-pointer' onClick={() => setOpen(i)}>
           <div
-            key={m.id}
-            onClick={() => setOpen(i)}
-            className={`relative cursor-pointer overflow-hidden rounded-lg bg-gray-200 dark:bg-gray-800 ${single ? 'max-h-[480px]' : 'aspect-square'}`}
+            className={`relative overflow-hidden rounded-lg bg-gray-200 dark:bg-gray-800 ${single ? 'max-h-[480px]' : 'aspect-square'}`}
           >
             {/* Grids load small thumbnails; the full photo/video only loads when opened */}
             {thumbUrl(m) ? (
@@ -100,6 +99,11 @@ const MediaGallery = ({ media, lat, lng, placeId, comments = [] }: Props): JSX.E
                 💬 {comments.filter((c) => c.media_id === m.id && !c.parent_id).length}
               </span>
             )}
+          </div>
+          {/* One line here; the whole caption shows when the photo/video is opened */}
+          {m.caption && (
+            <p className='mt-1 text-xs text-gray-600 dark:text-gray-400 truncate' title={m.caption}>{m.caption}</p>
+          )}
           </div>
         ))}
       </div>
@@ -158,7 +162,7 @@ const MediaGallery = ({ media, lat, lng, placeId, comments = [] }: Props): JSX.E
               />
             )}
             {(current.caption || current.taken_at) && (
-              <figcaption className='text-gray-200 text-sm mt-3 text-center'>
+              <figcaption className='text-gray-200 text-sm mt-3 text-center max-w-xl whitespace-pre-line break-words'>
                 {current.taken_at && <span className='text-gray-400'>{formatTime(current.taken_at, lat, lng)}</span>}
                 {current.taken_at && current.caption && ' · '}
                 {current.caption}

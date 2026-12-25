@@ -74,6 +74,12 @@ export const blogPath = (handle: string): string =>
 
 export const dayPath = (handle: string, date: string): string => `${blogPath(handle)}/${date}`;
 
+/** Open a public page in a new tab, skipping the ~30 s page cache so the latest edits show. */
+export const openFresh = (path: string): void => {
+  const [base, hash] = path.split('#');
+  window.open(`${base}${base.endsWith('/') ? '' : '/'}?preview=${Date.now()}${hash ? `#${hash}` : ''}`, '_blank', 'noopener');
+};
+
 export const rssPath = (handle: string): string => `${blogPath(handle)}/rss.xml`;
 
 export const firstName = (displayName: string): string => displayName.trim().split(/\s+/)[0] || displayName;

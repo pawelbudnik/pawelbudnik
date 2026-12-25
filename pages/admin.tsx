@@ -14,7 +14,7 @@ import CommentsInbox, { countOpenComments } from '../components/adventures/admin
 import useLocationSharing from '../hooks/useLocationSharing';
 import { getSupabase, isSupabaseConfigured } from '../utils/supabase';
 import {
-  Blogger, blogPath, formatDate, todayISO,
+  Blogger, blogPath, dayPath, formatDate, openFresh, todayISO,
 } from '../utils/adventures';
 
 type View = 'days' | 'upload' | 'comments' | 'location' | 'invites';
@@ -228,12 +228,27 @@ const Admin = (): JSX.Element => {
               </span>
             </div>
           )}
-          <div className='flex flex-wrap gap-2 mb-6'>
+          <div className='flex flex-wrap items-center gap-2 mb-6'>
             {tab('days', 'Days')}
             {tab('upload', '⬆️ Upload')}
             {tab('comments', '💬 Comments', openComments)}
             {tab('location', '📍 My location')}
             {isAdmin && tab('invites', '✉️ Invites')}
+            <a
+              href={blogPath(blogger.handle)}
+              target='_blank'
+              rel='noreferrer'
+              onClick={(e) => {
+                e.preventDefault();
+                openFresh(view === 'days' && days.some((d) => d.date === date && d.published)
+                  ? dayPath(blogger.handle, date)
+                  : blogPath(blogger.handle));
+              }}
+              title='Open your public blog in a new tab'
+              className='ml-auto px-3 py-1.5 rounded-full text-sm font-semibold text-white bg-[#0071C5] hover:bg-[#005ea3]'
+            >
+              👁 View site ↗
+            </a>
           </div>
           {welcome && (
             <div className='rounded-xl bg-green-600/10 p-4 mb-6 text-sm dark:text-gray-200'>

@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import Link from 'next/link';
 import {
-  Comment, Entry, Media, Place, dayPath, distanceM, fetchEntryByDate, formatDate, myUserId,
+  Comment, Entry, Media, Place, dayPath, distanceM, fetchEntryByDate, formatDate, myUserId, openFresh,
 } from '../../../utils/adventures';
 import { UploadItem, insertPlace, sortPlacesByTime } from '../../../utils/dayUpload';
 import { enqueue, onUploaded } from '../../../utils/uploadQueue';
@@ -200,7 +199,20 @@ const DayEditor = ({ date, handle, onChanged }: Props): JSX.Element => {
           <p className='text-sm text-gray-500 dark:text-gray-400'>
             {entry
               ? (entry.published
-                ? <>Visible at <Link className='text-[#0071C5] hover:underline' href={dayPath(handle, date)} target='_blank'>{dayPath(handle, date)}</Link></>
+                ? (
+                  <>
+                    Visible at{' '}
+                    <a
+                      className='text-[#0071C5] hover:underline'
+                      href={dayPath(handle, date)}
+                      target='_blank'
+                      rel='noreferrer'
+                      onClick={(e) => { e.preventDefault(); openFresh(dayPath(handle, date)); }}
+                    >
+                      {dayPath(handle, date)} ↗
+                    </a>
+                  </>
+                )
                 : 'Hidden draft, not shown on the site')
               : 'Nothing posted for this day yet'}
           </p>
